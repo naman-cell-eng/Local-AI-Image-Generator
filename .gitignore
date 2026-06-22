@@ -1,0 +1,22 @@
+# Virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# IDE files
+.vscode/
+.idea/
+
+# Hugging Face / model cache
+.cache/
+huggingface/
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
