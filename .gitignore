@@ -20,4 +20,4 @@ huggingface/
 # OS files
 .DS_Store
 Thumbs.db
-
+*.png
