@@ -59,7 +59,7 @@ image = pipe(
     prompt,
     negative_prompt=negative_prompt,
     num_inference_steps=50,
-    guidance_scale=8
+    guidance_scale=8.5
 ).images[0]
 
 # 5. Save and cleanup
