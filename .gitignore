@@ -21,3 +21,7 @@ huggingface/
 .DS_Store
 Thumbs.db
 *.png
+#Generated Images
+outputs/
+# Environment variables
+.env
