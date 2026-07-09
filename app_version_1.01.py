@@ -6,7 +6,7 @@ import streamlit as st
 import torch
 import time
 import os
-
+from diffusers import DPMSolverMultistepScheduler
 from diffusers import StableDiffusionPipeline
 from PIL import Image
 from io import BytesIO
@@ -89,7 +89,7 @@ def load_model(model_name):
         )
 
     else:
-
+        print(model["path"])
         pipe = StableDiffusionPipeline.from_single_file(
             model["path"],
             torch_dtype=torch.float16,
@@ -97,9 +97,16 @@ def load_model(model_name):
         )
 
     pipe = pipe.to("cuda")
+    pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+    pipe.scheduler.config
+    )
 
-    pipe.enable_attention_slicing()
-    pipe.enable_vae_slicing()
+    print(pipe.scheduler)
+    print(type(pipe.scheduler))
+
+
+    #pipe.enable_attention_slicing()
+    #pipe.enable_vae_slicing()
 
     def disabled_safety_checker(images, **kwargs):
         return images, [False] * len(images)
@@ -261,6 +268,12 @@ if generate:
         start_time = time.time()
 
         with st.spinner("🎨 GPU is generating your artwork..."):
+
+            print("Prompt:", final_prompt)
+            print("Negative:", negative_prompt)
+            print("Steps:", steps)
+            print("CFG:", cfg_scale)
+            print("Size:", width, height)
 
             image = pipe(
 
