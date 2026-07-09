@@ -25,3 +25,5 @@ Thumbs.db
 outputs/
 # Environment variables
 .env
+# AI Models
+models/
