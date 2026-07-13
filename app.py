@@ -1,7 +1,7 @@
 # ==========================================
 # IMPORTS
 # ==========================================
-
+from prompt_studio import build_prompt
 import streamlit as st
 import torch
 import time
@@ -203,6 +203,40 @@ prompt = st.text_area(
     placeholder="Describe the artwork you want to generate..."
 )
 
+#---------- ADD ----------
+
+st.divider()
+
+st.subheader("🎨 Prompt Studio")
+
+quality = st.selectbox(
+    "Quality",
+    ["None", "Best Quality", "Masterpiece", "Ultra Detailed"]
+)
+
+lighting = st.selectbox(
+    "Lighting",
+    ["None", "Soft Light", "Golden Hour", "Studio", "Cinematic", "Neon"]
+)
+
+camera = st.selectbox(
+    "Camera",
+    ["None", "Portrait", "Wide Angle", "Macro", "Close Up"]
+)
+
+detail = st.selectbox(
+    "Detail",
+    ["Normal", "Detailed", "Extreme"]
+)
+
+use_default_negative = st.checkbox(
+    "Use Recommended Negative Prompt",
+    value=True
+)
+
+# ---------- END ----------
+
+
 negative_prompt = st.text_area(
     "🚫 Negative Prompt",
     value=DEFAULT_NEGATIVE_PROMPT,
@@ -232,6 +266,18 @@ if generate:
 
         if height > MAX_HEIGHT:
             height = MAX_HEIGHT
+
+        #final_prompt = BASE_PROMPT + ", " + prompt #BEFORE PROMPT STUDIO
+
+        prompt, negative_prompt = build_prompt(
+        user_prompt=prompt,
+        quality=quality,
+        lighting=lighting,
+        camera=camera,
+        detail=detail,
+        use_default_negative=use_default_negative,
+        custom_negative=negative_prompt,
+        )
 
         final_prompt = BASE_PROMPT + ", " + prompt
 
