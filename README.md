@@ -1,4 +1,4 @@
-# 🎨 Local AI Image Generator
+#  Local AI Image Generator
 
 An end-to-end **local AI image generation application** built using **Python, PyTorch, Hugging Face Diffusers, Stable Diffusion, Streamlit, and NVIDIA CUDA**.
 
@@ -8,7 +8,7 @@ This repository represents a **2-month deep learning journey**—starting from P
 
 ---
 
-# ✨ Features
+#  Features
 
 - Local AI image generation
 - Stable Diffusion v1.5 support
@@ -28,7 +28,7 @@ This repository represents a **2-month deep learning journey**—starting from P
 
 ---
 
-# 🖼 Supported Models
+#  Supported Models
 
 | Model | Type | Purpose |
 |-------|------|---------|
@@ -39,7 +39,7 @@ The application is capable of loading either the official Stable Diffusion pipel
 
 ---
 
-# 🚀 What This Project Does
+#  What This Project Does
 
 The application allows users to generate AI images locally by entering a text prompt through a browser interface.
 
@@ -58,7 +58,7 @@ Everything executes locally on the user's GPU.
 
 ---
 
-# 🛠 Technology Stack
+#  Technology Stack
 
 ## Programming
 
@@ -91,7 +91,7 @@ Everything executes locally on the user's GPU.
 
 ---
 
-# 📂 Project Structure
+#  Project Structure
 
 ```text
 Local-AI-Image-Generator/
@@ -111,7 +111,7 @@ Local-AI-Image-Generator/
 
 ---
 
-# ⚡ Hardware Optimization
+#  Hardware Optimization
 
 This application was designed specifically for consumer GPUs with limited VRAM.
 
@@ -129,7 +129,7 @@ These optimizations allow Stable Diffusion to run efficiently even on an RTX 305
 
 ---
 
-# 📸 Example Workflow
+#  Example Workflow
 
 ```
 User Prompt
@@ -151,7 +151,7 @@ Display + Save + Download
 ```
 
 ---
-# 🏗 Development Journey
+#  Development Journey
 
 This repository was not built in a single step.
 
@@ -159,7 +159,7 @@ Instead, it was developed through **19 independent mini-projects**, with each pr
 
 ---
 
-# 📚 Development Phases
+#  Development Phases
 
 ## Phase 1 — Python Foundations
 
@@ -220,7 +220,7 @@ Major additions included:
 
 ---
 
-# 🧠 AI Models
+#  AI Models
 
 ## Stable Diffusion v1.5
 
@@ -255,7 +255,7 @@ The model is loaded locally from a `.safetensors` checkpoint, allowing completel
 
 ---
 
-# ⚙ Generation Settings
+#  Generation Settings
 
 The interface exposes several generation controls.
 
@@ -331,7 +331,7 @@ This resolution provides the best balance between image quality and VRAM usage o
 
 ---
 
-# 💻 Hardware Requirements
+#  Hardware Requirements
 
 Minimum:
 
@@ -349,7 +349,7 @@ Recommended:
 
 ---
 
-# 📈 Performance
+#  Performance
 
 Typical generation performance on an RTX 3050 Laptop GPU:
 
@@ -362,7 +362,7 @@ Typical generation performance on an RTX 3050 Laptop GPU:
 Generation time depends on GPU, model, and prompt complexity.
 
 ---
-# 🚀 Installation
+#  Installation
 
 ## 1. Clone the Repository
 
@@ -441,7 +441,7 @@ The application will open in your browser.
 
 ---
 
-# 🖥 Using the Application
+#  Using the Application
 
 1. Launch the application.
 2. Select the AI model.
@@ -456,7 +456,7 @@ The application will open in your browser.
 
 ---
 
-# 💡 Prompt Engineering Tips
+#  Prompt Engineering Tips
 
 A good prompt generally contains:
 
@@ -484,7 +484,7 @@ blurry, low quality, watermark, text, bad anatomy, deformed, extra fingers, extr
 
 ---
 
-# 📂 Output
+#  Output
 
 Generated images are automatically saved inside:
 
@@ -496,7 +496,7 @@ Every generated image receives a unique filename based on the current timestamp.
 
 ---
 
-# 🔧 Current Optimizations
+#  Current Optimizations
 
 The application currently includes:
 
@@ -515,7 +515,7 @@ These optimizations allow efficient image generation even on GPUs with limited V
 
 ---
 
-# 🛣 Future Roadmap
+#  Future Roadmap
 
 Planned improvements include:
 
@@ -539,7 +539,7 @@ Planned improvements include:
 
 ---
 
-# 🤝 Contributing
+#  Contributing
 
 Suggestions, improvements, and bug reports are always welcome.
 
@@ -547,7 +547,7 @@ If you have ideas for improving the application, feel free to open an issue or s
 
 ---
 
-# 📄 License
+#  License
 
 This project is intended for educational and learning purposes.
 
@@ -555,7 +555,7 @@ Please ensure that any AI models used with this project comply with their respec
 
 ---
 
-# 👨‍💻 Author
+# ‍ Author
 
 **Naman Upadhyay**
 
@@ -570,7 +570,7 @@ Passionate about Deep Learning, Generative AI, Computer Vision, and building AI 
 It helps support the project and encourages future development.
 ---
 
-# 📖 Learning Outcomes
+#  Learning Outcomes
 
 This project was much more than building an AI image generator. It served as a practical introduction to modern AI application development and software engineering.
 
@@ -595,7 +595,7 @@ Every feature in this repository was implemented as part of a structured learnin
 
 ---
 
-# ⚠️ Known Limitations
+# ️ Known Limitations
 
 Current limitations of the project include:
 
@@ -611,7 +611,7 @@ These limitations are planned to be addressed in future versions.
 
 ---
 
-# 🔮 Version History
+#  Version History
 
 ## Version 1.0
 
@@ -639,7 +639,7 @@ Future releases will focus on expanding model support and introducing advanced g
 
 ---
 
-# 🙏 Acknowledgements
+#  Acknowledgements
 
 This project would not have been possible without the open-source AI community.
 
@@ -656,7 +656,7 @@ Their tools and research made this learning journey possible.
 
 ---
 
-## 🌟 Final Note
+##  Final Note
 
 This repository represents my first complete end-to-end AI application.
 
