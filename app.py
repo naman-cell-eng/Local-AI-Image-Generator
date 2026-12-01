@@ -39,7 +39,7 @@ def portrait_snapshot():
     )
     for filename in files:
         try:
-            cached = hf_hub_download(repo, filename, revision=revision)
+            cached = hf_hub_download(repo, filename, revision=revision, token=False)
         except Exception as error:
             cause = error.__cause__ or error
             raise RuntimeError(f"Download failed for {filename}. {type(cause).__name__}: {cause}") from error
