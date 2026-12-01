@@ -39,7 +39,7 @@ def portrait_snapshot():
         "model_index.json", "feature_extractor/preprocessor_config.json",
         "scheduler/scheduler_config.json", "tokenizer/merges.txt",
         "tokenizer/special_tokens_map.json", "tokenizer/tokenizer_config.json",
-        "tokenizer/vocab.json", "safety_checker/config.json", "safety_checker/model.safetensors",
+        "tokenizer/vocab.json",
         "text_encoder/config.json", "text_encoder/model.safetensors",
         "unet/config.json", "unet/diffusion_pytorch_model.safetensors",
         "vae/config.json", "vae/diffusion_pytorch_model.safetensors",
@@ -87,10 +87,14 @@ class ModelSlot:
                 pipe = StableDiffusionPipeline.from_pretrained(
                     "stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16
                 )
-        elif name in HUB_MODELS:
+        elif name == PORTRAIT_MODEL:
             pipe = StableDiffusionPipeline.from_pretrained(
-                portrait_snapshot() if name == PORTRAIT_MODEL else HUB_MODELS[name],
-                local_files_only=name == PORTRAIT_MODEL, variant="fp16" if name == ART_MODEL else None,
+                portrait_snapshot(), local_files_only=True, safety_checker=None,
+                requires_safety_checker=False, torch_dtype=torch.float16, use_safetensors=True
+            )
+        elif name == ART_MODEL:
+            pipe = StableDiffusionPipeline.from_pretrained(
+                HUB_MODELS[name], variant="fp16",
                 torch_dtype=torch.float16, use_safetensors=True
             )
         else:
