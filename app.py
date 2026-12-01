@@ -23,6 +23,31 @@ HUB_MODELS = {ART_MODEL: "Lykon/dreamshaper-8", PORTRAIT_MODEL: "emilianJR/epiCR
 STYLES = {"Neutral": "", "Anime": "anime illustration", "Photo": "natural photography"}
 
 
+def portrait_snapshot():
+    from huggingface_hub import hf_hub_download
+
+    repo = HUB_MODELS[PORTRAIT_MODEL]
+    revision = "6522cf856b8c8e14638a0aaa7bd89b1b098aed17"
+    files = (
+        "model_index.json", "feature_extractor/preprocessor_config.json",
+        "scheduler/scheduler_config.json", "tokenizer/merges.txt",
+        "tokenizer/special_tokens_map.json", "tokenizer/tokenizer_config.json",
+        "tokenizer/vocab.json", "safety_checker/config.json", "safety_checker/model.safetensors",
+        "text_encoder/config.json", "text_encoder/model.safetensors",
+        "unet/config.json", "unet/diffusion_pytorch_model.safetensors",
+        "vae/config.json", "vae/diffusion_pytorch_model.safetensors",
+    )
+    for filename in files:
+        try:
+            cached = hf_hub_download(repo, filename, revision=revision)
+        except Exception as error:
+            cause = error.__cause__ or error
+            raise RuntimeError(f"Download failed for {filename}. {type(cause).__name__}: {cause}") from error
+        if filename == "model_index.json":
+            snapshot = Path(cached).parent
+    return str(snapshot)
+
+
 class ModelSlot:
     """Serialize model switches and inference across Streamlit sessions."""
 
@@ -57,7 +82,8 @@ class ModelSlot:
                 )
         elif name in HUB_MODELS:
             pipe = StableDiffusionPipeline.from_pretrained(
-                HUB_MODELS[name], variant="fp16" if name == ART_MODEL else None,
+                portrait_snapshot() if name == PORTRAIT_MODEL else HUB_MODELS[name],
+                local_files_only=name == PORTRAIT_MODEL, variant="fp16" if name == ART_MODEL else None,
                 torch_dtype=torch.float16, use_safetensors=True
             )
         else:
