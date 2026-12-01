@@ -98,9 +98,7 @@ Local-AI-Image-Generator/
 │
 ├── app.py
 ├── prompt_studio/      # Prompt builder and presets
-├── tools/              # GPU checks and model setup
-├── examples/           # Learning projects
-├── archive/            # Previous app and dependency snapshot
+├── extras/             # Examples, utilities and previous version
 ├── requirements.txt
 ├── README.md
 │
