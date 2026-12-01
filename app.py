@@ -8,9 +8,7 @@ from uuid import uuid4
 import streamlit as st
 from PIL.PngImagePlugin import PngInfo
 
-from prompt_studio import build_prompt
 from prompt_studio.negatives import DEFAULT_NEGATIVE_PROMPT
-from prompt_studio.presets import CAMERA_PRESETS, DETAIL_PRESETS, LIGHTING_PRESETS, QUALITY_PRESETS
 
 
 ROOT = Path(__file__).resolve().parent
@@ -20,7 +18,16 @@ PHOTO_MODEL = "Realistic Vision V6"
 ART_MODEL = "DreamShaper 8"
 PORTRAIT_MODEL = "epiCRealism"
 HUB_MODELS = {ART_MODEL: "Lykon/dreamshaper-8", PORTRAIT_MODEL: "emilianJR/epiCRealism"}
-STYLES = {"Neutral": "", "Anime": "anime illustration", "Photo": "natural photography"}
+STYLES = {"Auto": "", "As written": "", "Anime": "anime illustration", "Photo": "natural photography"}
+
+
+def compose_prompt(idea, model, style):
+    detail = STYLES[style]
+    if style == "Auto":
+        detail = "balanced composition"
+        if model in (PHOTO_MODEL, PORTRAIT_MODEL):
+            detail = "natural lighting, realistic textures"
+    return ", ".join(filter(None, [idea.strip(), detail]))
 
 
 def portrait_snapshot():
@@ -134,20 +141,17 @@ with st.sidebar:
     st.header("Generation settings")
     model = st.radio("Model", [BASE_MODEL, PHOTO_MODEL, *HUB_MODELS])
     model_status = st.container()
-    width = st.selectbox("Width", [256, 384, 512], index=2)
-    height = st.selectbox("Height", [256, 384, 512], index=2)
-    steps = st.slider("Inference steps", 20, 100, 50)
-    cfg = st.slider("CFG scale", 1.0, 15.0, 8.5)
-    seed_input = st.number_input("Seed (−1 for random)", -1, 2**32 - 1, -1)
+    with st.expander("Advanced settings"):
+        width = st.selectbox("Width", [256, 384, 512], index=2)
+        height = st.selectbox("Height", [256, 384, 512], index=2)
+        steps = st.slider("Inference steps", 20, 100, 50)
+        cfg = st.slider("CFG scale", 1.0, 15.0, 8.5)
+        seed_input = st.number_input("Seed (−1 for random)", -1, 2**32 - 1, -1)
+        style = st.selectbox("Prompt style", list(STYLES))
+        negative = st.text_area("Negative prompt", value=DEFAULT_NEGATIVE_PROMPT)
+        compare = st.button("Compare 20, 30 and 50 steps at 512 × 512")
 
-user_prompt = st.text_area("Prompt")
-style = st.selectbox("Style", list(STYLES))
-with st.expander("Prompt Studio"):
-    quality = st.selectbox("Quality", list(QUALITY_PRESETS))
-    lighting = st.selectbox("Lighting", list(LIGHTING_PRESETS))
-    camera = st.selectbox("Camera", list(CAMERA_PRESETS))
-    detail = st.selectbox("Detail", list(DETAIL_PRESETS))
-    negative = st.text_area("Negative prompt", value=DEFAULT_NEGATIVE_PROMPT)
+user_prompt = st.text_input("Image idea", placeholder="A rainy street in Hyderabad at night")
 
 slot = model_slot()
 with model_status:
@@ -169,15 +173,12 @@ with model_status:
         st.rerun()
     st.success(f"{model} ready")
 
-single = st.button("Generate art", type="primary")
-compare = st.button("Compare 20, 30 and 50 steps at 512 × 512")
+single = st.button("Generate", type="primary")
 if single or compare:
     if not user_prompt.strip():
         st.warning("Enter a prompt first.")
     else:
-        prompt, negative = build_prompt(user_prompt.strip(), quality, lighting, camera,
-                                        detail, use_default_negative=False, custom_negative=negative)
-        prompt = ", ".join(filter(None, [prompt, STYLES[style]]))
+        prompt = compose_prompt(user_prompt, model, style)
         seed = secrets.randbits(32) if seed_input == -1 else seed_input
         import torch
 
