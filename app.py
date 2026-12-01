@@ -124,7 +124,8 @@ class ModelSlot:
             pipe = StableDiffusionPipeline.from_single_file(
                 str(CHECKPOINT), torch_dtype=torch.float16, use_safetensors=True
             )
-        pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
+        if name != ART_MODEL:
+            pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
         if with_face:
             load_face_adapter(pipe)
         if name in HUB_MODELS:
