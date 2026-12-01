@@ -18,6 +18,8 @@ CHECKPOINT = ROOT / "models/checkpoints/realisticVisionV60B1_v60B1VAE.safetensor
 BASE_MODEL = "Stable Diffusion 1.5"
 PHOTO_MODEL = "Realistic Vision V6"
 ART_MODEL = "DreamShaper 8"
+PORTRAIT_MODEL = "epiCRealism"
+HUB_MODELS = {ART_MODEL: "Lykon/dreamshaper-8", PORTRAIT_MODEL: "emilianJR/epiCRealism"}
 STYLES = {"Neutral": "", "Anime": "anime illustration", "Photo": "natural photography"}
 
 
@@ -53,16 +55,17 @@ class ModelSlot:
                 pipe = StableDiffusionPipeline.from_pretrained(
                     "stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16
                 )
-        elif name == ART_MODEL:
+        elif name in HUB_MODELS:
             pipe = StableDiffusionPipeline.from_pretrained(
-                "Lykon/dreamshaper-8", variant="fp16", torch_dtype=torch.float16, use_safetensors=True
+                HUB_MODELS[name], variant="fp16" if name == ART_MODEL else None,
+                torch_dtype=torch.float16, use_safetensors=True
             )
         else:
             pipe = StableDiffusionPipeline.from_single_file(
                 str(CHECKPOINT), torch_dtype=torch.float16, use_safetensors=True
             )
         pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
-        if name == ART_MODEL:
+        if name in HUB_MODELS:
             pipe.enable_model_cpu_offload()
             self.pipe = pipe
         else:
@@ -103,7 +106,7 @@ st.set_page_config(page_title="AI Image Generator", layout="wide")
 st.title("AI Image Generator")
 with st.sidebar:
     st.header("Generation settings")
-    model = st.radio("Model", [BASE_MODEL, PHOTO_MODEL, ART_MODEL])
+    model = st.radio("Model", [BASE_MODEL, PHOTO_MODEL, *HUB_MODELS])
     model_status = st.container()
     width = st.selectbox("Width", [256, 384, 512], index=2)
     height = st.selectbox("Height", [256, 384, 512], index=2)
