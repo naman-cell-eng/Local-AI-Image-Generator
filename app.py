@@ -31,20 +31,27 @@ def compose_prompt(idea, model, style):
     return ", ".join(filter(None, [idea.strip(), detail]))
 
 
-def portrait_snapshot():
+def model_snapshot(name):
     from huggingface_hub import hf_hub_download
 
-    repo = HUB_MODELS[PORTRAIT_MODEL]
-    revision = "6522cf856b8c8e14638a0aaa7bd89b1b098aed17"
+    repo = HUB_MODELS[name]
+    if name == ART_MODEL:
+        revision = "63591bedbcae5cab9fbda622f523d79bcdc92ac9"
+        suffix = ".fp16.safetensors"
+    else:
+        revision = "6522cf856b8c8e14638a0aaa7bd89b1b098aed17"
+        suffix = ".safetensors"
     files = (
         "model_index.json", "feature_extractor/preprocessor_config.json",
         "scheduler/scheduler_config.json", "tokenizer/merges.txt",
         "tokenizer/special_tokens_map.json", "tokenizer/tokenizer_config.json",
         "tokenizer/vocab.json",
-        "text_encoder/config.json", "text_encoder/model.safetensors",
-        "unet/config.json", "unet/diffusion_pytorch_model.safetensors",
-        "vae/config.json", "vae/diffusion_pytorch_model.safetensors",
+        "text_encoder/config.json", f"text_encoder/model{suffix}",
+        "unet/config.json", f"unet/diffusion_pytorch_model{suffix}",
+        "vae/config.json", f"vae/diffusion_pytorch_model{suffix}",
     )
+    if name == ART_MODEL:
+        files += ("safety_checker/config.json", f"safety_checker/model{suffix}")
     for filename in files:
         try:
             cached = hf_hub_download(repo, filename, revision=revision, token=False)
@@ -105,12 +112,12 @@ class ModelSlot:
                 )
         elif name == PORTRAIT_MODEL:
             pipe = StableDiffusionPipeline.from_pretrained(
-                portrait_snapshot(), local_files_only=True, safety_checker=None,
+                model_snapshot(name), local_files_only=True, safety_checker=None,
                 requires_safety_checker=False, torch_dtype=torch.float16, use_safetensors=True
             )
         elif name == ART_MODEL:
             pipe = StableDiffusionPipeline.from_pretrained(
-                HUB_MODELS[name], variant="fp16",
+                model_snapshot(name), local_files_only=True, variant="fp16",
                 torch_dtype=torch.float16, use_safetensors=True
             )
         else:
