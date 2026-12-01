@@ -34,6 +34,8 @@ class ModelSlot:
 
         if self.name == name:
             return self.pipe
+        if not torch.cuda.is_available():
+            raise RuntimeError("CUDA is unavailable. Launch the app from your CUDA-enabled PyTorch environment.")
         if name == PHOTO_MODEL and not CHECKPOINT.is_file():
             raise FileNotFoundError(f"Place the Realistic Vision checkpoint at {CHECKPOINT}")
 
@@ -42,9 +44,14 @@ class ModelSlot:
         gc.collect()
         torch.cuda.empty_cache()
         if name == BASE_MODEL:
-            pipe = StableDiffusionPipeline.from_pretrained(
-                "runwayml/stable-diffusion-v1-5", torch_dtype=torch.float16
-            )
+            try:
+                pipe = StableDiffusionPipeline.from_pretrained(
+                    "runwayml/stable-diffusion-v1-5", torch_dtype=torch.float16, local_files_only=True
+                )
+            except OSError:
+                pipe = StableDiffusionPipeline.from_pretrained(
+                    "stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16
+                )
         else:
             pipe = StableDiffusionPipeline.from_single_file(
                 str(CHECKPOINT), torch_dtype=torch.float16, use_safetensors=True
@@ -88,6 +95,7 @@ st.title("AI Image Generator")
 with st.sidebar:
     st.header("Generation settings")
     model = st.selectbox("Model", [BASE_MODEL, PHOTO_MODEL])
+    model_status = st.container()
     width = st.selectbox("Width", [256, 384, 512], index=2)
     height = st.selectbox("Height", [256, 384, 512], index=2)
     steps = st.slider("Inference steps", 20, 100, 50)
@@ -103,6 +111,26 @@ with st.expander("Prompt Studio"):
     detail = st.selectbox("Detail", list(DETAIL_PRESETS))
     negative = st.text_area("Negative prompt", value=DEFAULT_NEGATIVE_PROMPT)
 
+slot = model_slot()
+with model_status:
+    if st.session_state.get("failed_model") == model:
+        st.error(st.session_state.load_error)
+        if st.button("Retry loading model"):
+            del st.session_state.failed_model
+            st.rerun()
+        st.stop()
+    st.session_state.pop("failed_model", None)
+    try:
+        with slot.lock:
+            if slot.name != model:
+                with st.spinner(f"Loading {model}…"):
+                    slot.select(model)
+    except Exception as error:
+        st.session_state.failed_model = model
+        st.session_state.load_error = f"Could not load {model}. {type(error).__name__}: {error}"
+        st.rerun()
+    st.success(f"{model} ready")
+
 single = st.button("Generate art", type="primary")
 compare = st.button("Compare 20, 30 and 50 steps at 512 × 512")
 if single or compare:
@@ -113,17 +141,8 @@ if single or compare:
                                         detail, use_default_negative=False, custom_negative=negative)
         prompt = ", ".join(filter(None, [prompt, STYLES[style]]))
         seed = secrets.randbits(32) if seed_input == -1 else seed_input
-        try:
-            with st.spinner("Starting PyTorch…"):
-                import torch
-        except (ImportError, OSError) as error:
-            st.error(f"PyTorch could not start in this Python environment. {error}")
-            st.stop()
-        if not torch.cuda.is_available():
-            st.error("CUDA is unavailable. Launch from your CUDA-enabled PyTorch environment.")
-            st.stop()
-        st.sidebar.caption(torch.cuda.get_device_name(0))
-        slot = model_slot()
+        import torch
+
         st.session_state.results = []
         try:
             with slot.lock, st.spinner("Generating artwork…"):
