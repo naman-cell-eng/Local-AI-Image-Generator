@@ -139,10 +139,25 @@ def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model):
     return path, f"{steps} steps · {seconds:.1f} s · {peak:.2f} GiB peak allocated · seed {seed}"
 
 
-st.set_page_config(page_title="AI Image Generator", layout="wide")
-st.title("AI Image Generator")
+st.set_page_config(page_title="Darkroom · Local image studio", layout="wide")
+st.html("""
+<style>
+[data-testid="stMainBlockContainer"] { max-width: 78rem; padding-top: 3rem; }
+h1 { font-family: "Instrument Serif", Georgia, serif; letter-spacing: -.045em;
+     font-size: clamp(2.8rem, 6vw, 4.8rem); font-weight: 500; line-height: 1.04; }
+.st-key-preview { border: 1px solid #64645e; padding: clamp(.8rem, 2vw, 1.5rem); }
+.empty-frame { display: grid; place-items: center; min-height: clamp(12rem, 34vh, 23rem);
+    border: 1px dashed #77756f; font: .85rem ui-monospace, monospace; }
+.st-key-compose textarea { font-size: 1.05rem; line-height: 1.55; }
+@media (max-width: 640px) {
+    [data-testid="stMainBlockContainer"] { padding: 3rem 1rem 2rem; }
+}
+</style>
+""")
+st.title("Darkroom")
+st.divider()
 with st.sidebar:
-    st.header("Generation settings")
+    st.header("Studio settings")
     model = st.radio("Model", [BASE_MODEL, PHOTO_MODEL, *HUB_MODELS])
     model_status = st.container()
     with st.expander("Advanced settings"):
@@ -155,7 +170,16 @@ with st.sidebar:
         negative = st.text_area("Negative prompt", value=DEFAULT_NEGATIVE_PROMPT)
         compare = st.button("Compare 20, 30 and 50 steps at 512 × 512")
 
-user_prompt = st.text_input("Image idea", placeholder="A rainy street in Hyderabad at night")
+editor, viewer = st.columns([2, 3], gap="large")
+with editor.container(key="compose"):
+    user_prompt = st.text_area("Describe your image", height=150,
+                               placeholder="A cyclist in the rain, Hyderabad at dusk")
+    single = st.button("Generate", type="primary", use_container_width=True)
+with viewer.container(key="preview"):
+    st.subheader("Preview")
+    preview = st.empty()
+    if not st.session_state.get("results"):
+        preview.html('<div class="empty-frame">Your image will appear here</div>')
 
 slot = model_slot()
 with model_status:
@@ -175,9 +199,8 @@ with model_status:
         st.session_state.failed_model = model
         st.session_state.load_error = f"Could not load {model}. {type(error).__name__}: {error}"
         st.rerun()
-    st.success(f"{model} ready")
+    st.caption(f"Ready · {model}")
 
-single = st.button("Generate", type="primary")
 if single or compare:
     if not user_prompt.strip():
         st.warning("Enter a prompt first.")
@@ -200,8 +223,15 @@ if single or compare:
             st.error(str(error))
 
 results = st.session_state.get("results", [])
-if results:
+if len(results) == 1:
+    path, caption = results[0]
+    with preview.container():
+        st.image(str(path), caption=caption, use_container_width=True)
+        st.download_button("Save PNG", path.read_bytes(), file_name=path.name,
+                           mime="image/png", key=path.stem)
+elif results:
+    preview.caption("Step comparison below")
     for column, (path, caption) in zip(st.columns(len(results)), results):
-        column.image(str(path), caption=caption)
-        column.download_button("Download PNG", path.read_bytes(), file_name=path.name,
+        column.image(str(path), caption=caption, use_container_width=True)
+        column.download_button("Save PNG", path.read_bytes(), file_name=path.name,
                                mime="image/png", key=path.stem)
