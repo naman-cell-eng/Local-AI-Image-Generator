@@ -159,7 +159,6 @@ st.divider()
 with st.sidebar:
     st.header("Studio settings")
     model = st.radio("Model", [BASE_MODEL, PHOTO_MODEL, *HUB_MODELS])
-    model_status = st.container()
     with st.expander("Advanced settings"):
         width = st.selectbox("Width", [256, 384, 512], index=2)
         height = st.selectbox("Height", [256, 384, 512], index=2)
@@ -168,7 +167,7 @@ with st.sidebar:
         seed_input = st.number_input("Seed (−1 for random)", -1, 2**32 - 1, -1)
         style = st.selectbox("Prompt style", list(STYLES))
         negative = st.text_area("Negative prompt", value=DEFAULT_NEGATIVE_PROMPT)
-        compare = st.button("Compare 20, 30 and 50 steps at 512 × 512")
+        compare = st.checkbox("Compare 20, 30 and 50 steps at 512 × 512")
 
 editor, viewer = st.columns([2, 3], gap="large")
 with editor.container(key="compose"):
@@ -181,46 +180,27 @@ with viewer.container(key="preview"):
     if not st.session_state.get("results"):
         preview.html('<div class="empty-frame">Your image will appear here</div>')
 
-slot = model_slot()
-with model_status:
-    if st.session_state.get("failed_model") == model:
-        st.error(st.session_state.load_error)
-        if st.button("Retry loading model"):
-            del st.session_state.failed_model
-            st.rerun()
-        st.stop()
-    st.session_state.pop("failed_model", None)
-    try:
-        with slot.lock:
-            if slot.name != model:
-                with st.spinner(f"Loading {model}…"):
-                    slot.select(model)
-    except Exception as error:
-        st.session_state.failed_model = model
-        st.session_state.load_error = f"Could not load {model}. {type(error).__name__}: {error}"
-        st.rerun()
-    st.caption(f"Ready · {model}")
-
-if single or compare:
+if single:
     if not user_prompt.strip():
         st.warning("Enter a prompt first.")
     else:
         prompt = compose_prompt(user_prompt, model, style)
         seed = secrets.randbits(32) if seed_input == -1 else seed_input
-        import torch
-
-        st.session_state.results = []
+        slot = model_slot()
         try:
-            with slot.lock, st.spinner("Generating artwork…"):
-                slot.select(model)
-                for count in ([20, 30, 50] if compare else [steps]):
-                    result = generate(slot.pipe, prompt, negative, 512 if compare else width,
-                                      512 if compare else height, count, cfg, seed, model)
-                    st.session_state.results.append(result)
-        except torch.cuda.OutOfMemoryError:
-            st.error("GPU memory ran out. Close other GPU applications or try a smaller image.")
-        except (ImportError, OSError, ValueError, RuntimeError) as error:
-            st.error(str(error))
+            with slot.lock:
+                if slot.name != model:
+                    with st.spinner(f"Loading {model}…"):
+                        slot.select(model)
+                with st.spinner("Generating artwork…"):
+                    batch = []
+                    for count in ([20, 30, 50] if compare else [steps]):
+                        result = generate(slot.pipe, prompt, negative, 512 if compare else width,
+                                          512 if compare else height, count, cfg, seed, model)
+                        batch.append(result)
+                        st.session_state.results = batch.copy()
+        except Exception as error:
+            st.error(f"{model} · {type(error).__name__}: {error}")
 
 results = st.session_state.get("results", [])
 if len(results) == 1:
