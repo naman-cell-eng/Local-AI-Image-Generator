@@ -6,8 +6,6 @@ from pathlib import Path
 from uuid import uuid4
 
 import streamlit as st
-import torch
-from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
 from PIL.PngImagePlugin import PngInfo
 
 from prompt_studio import build_prompt
@@ -31,6 +29,9 @@ class ModelSlot:
         self.pipe = None
 
     def select(self, name):
+        import torch
+        from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
+
         if self.name == name:
             return self.pipe
         if name == PHOTO_MODEL and not CHECKPOINT.is_file():
@@ -60,6 +61,8 @@ def model_slot():
 
 
 def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model):
+    import torch
+
     generator = torch.Generator(device="cpu").manual_seed(seed)
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
@@ -82,13 +85,8 @@ def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model):
 
 st.set_page_config(page_title="AI Image Generator", layout="wide")
 st.title("AI Image Generator")
-if not torch.cuda.is_available():
-    st.error("CUDA is unavailable. Launch this app from your CUDA-enabled PyTorch environment.")
-    st.stop()
-
 with st.sidebar:
     st.header("Generation settings")
-    st.caption(torch.cuda.get_device_name(0))
     model = st.selectbox("Model", [BASE_MODEL, PHOTO_MODEL])
     width = st.selectbox("Width", [256, 384, 512], index=2)
     height = st.selectbox("Height", [256, 384, 512], index=2)
@@ -115,6 +113,16 @@ if single or compare:
                                         detail, use_default_negative=False, custom_negative=negative)
         prompt = ", ".join(filter(None, [prompt, STYLES[style]]))
         seed = secrets.randbits(32) if seed_input == -1 else seed_input
+        try:
+            with st.spinner("Starting PyTorch…"):
+                import torch
+        except (ImportError, OSError) as error:
+            st.error(f"PyTorch could not start in this Python environment. {error}")
+            st.stop()
+        if not torch.cuda.is_available():
+            st.error("CUDA is unavailable. Launch from your CUDA-enabled PyTorch environment.")
+            st.stop()
+        st.sidebar.caption(torch.cuda.get_device_name(0))
         slot = model_slot()
         st.session_state.results = []
         try:
@@ -126,7 +134,7 @@ if single or compare:
                     st.session_state.results.append(result)
         except torch.cuda.OutOfMemoryError:
             st.error("GPU memory ran out. Close other GPU applications or try a smaller image.")
-        except (OSError, ValueError) as error:
+        except (ImportError, OSError, ValueError, RuntimeError) as error:
             st.error(str(error))
 
 results = st.session_state.get("results", [])

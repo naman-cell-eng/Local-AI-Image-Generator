@@ -97,6 +97,10 @@ Everything executes locally on the user's GPU.
 Local-AI-Image-Generator/
 │
 ├── app.py
+├── prompt_studio/      # Prompt builder and presets
+├── tools/              # GPU checks and model setup
+├── examples/           # Learning projects
+├── archive/            # Previous app and dependency snapshot
 ├── requirements.txt
 ├── README.md
 │
@@ -104,9 +108,7 @@ Local-AI-Image-Generator/
 │   └── checkpoints/
 │       └── realisticVisionV60B1_v60B1VAE.safetensors
 │
-├── outputs/
-│
-└── assets/
+└── outputs/
 ```
 
 ---
@@ -434,7 +436,7 @@ models/
 ## 6. Launch the Application
 
 ```bash
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
 The application will open in your browser.
