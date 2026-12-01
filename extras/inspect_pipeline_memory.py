@@ -7,16 +7,11 @@ model_id = "runwayml/stable-diffusion-v1-5"
 # 1. Load the pipeline
 pipe = StableDiffusionPipeline.from_pretrained(
     model_id,
-    torch_dtype=torch.float16
+    torch_dtype=torch.float16,
+    safety_checker=None,
+    requires_safety_checker=False,
 )
 pipe = pipe.to("cuda")
-
-# 2. DISABLE THE SAFETY CHECKER HERE (Before generation)
-def disabled_safety_checker(images, **kwargs):
-    return images, [False] * len(images)
-
-pipe.safety_checker = disabled_safety_checker
-pipe.requires_safety_checker = False
 
 # Check VRAM allocation
 vram = torch.cuda.memory_allocated() / 1024**3

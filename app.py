@@ -50,8 +50,6 @@ def model_snapshot(name):
         "unet/config.json", f"unet/diffusion_pytorch_model{suffix}",
         "vae/config.json", f"vae/diffusion_pytorch_model{suffix}",
     )
-    if name == ART_MODEL:
-        files += ("safety_checker/config.json", f"safety_checker/model{suffix}")
     for filename in files:
         try:
             cached = hf_hub_download(repo, filename, revision=revision, token=False)
@@ -104,11 +102,15 @@ class ModelSlot:
         if name == BASE_MODEL:
             try:
                 pipe = StableDiffusionPipeline.from_pretrained(
-                    "runwayml/stable-diffusion-v1-5", torch_dtype=torch.float16, local_files_only=True
+                    "runwayml/stable-diffusion-v1-5", torch_dtype=torch.float16, local_files_only=True,
+                    safety_checker=None,
+                    requires_safety_checker=False,
                 )
             except OSError:
                 pipe = StableDiffusionPipeline.from_pretrained(
-                    "stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16
+                    "stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16,
+                    safety_checker=None,
+                    requires_safety_checker=False,
                 )
         elif name == PORTRAIT_MODEL:
             pipe = StableDiffusionPipeline.from_pretrained(
@@ -118,11 +120,15 @@ class ModelSlot:
         elif name == ART_MODEL:
             pipe = StableDiffusionPipeline.from_pretrained(
                 model_snapshot(name), local_files_only=True, variant="fp16",
-                torch_dtype=torch.float16, use_safetensors=True
+                torch_dtype=torch.float16, use_safetensors=True,
+                safety_checker=None,
+                requires_safety_checker=False,
             )
         else:
             pipe = StableDiffusionPipeline.from_single_file(
-                str(CHECKPOINT), torch_dtype=torch.float16, use_safetensors=True
+                str(CHECKPOINT), torch_dtype=torch.float16, use_safetensors=True,
+                safety_checker=None,
+                requires_safety_checker=False,
             )
         if name != ART_MODEL:
             pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)

@@ -85,7 +85,9 @@ def load_model(model_name):
 
         pipe = StableDiffusionPipeline.from_pretrained(
             model["path"],
-            torch_dtype=torch.float16
+            torch_dtype=torch.float16,
+            safety_checker=None,
+            requires_safety_checker=False,
         )
 
     else:
@@ -93,7 +95,9 @@ def load_model(model_name):
         pipe = StableDiffusionPipeline.from_single_file(
             model["path"],
             torch_dtype=torch.float16,
-            use_safetensors=True
+            use_safetensors=True,
+            safety_checker=None,
+            requires_safety_checker=False,
         )
 
     pipe = pipe.to("cuda")
@@ -107,12 +111,6 @@ def load_model(model_name):
 
     #pipe.enable_attention_slicing()
     #pipe.enable_vae_slicing()
-
-    def disabled_safety_checker(images, **kwargs):
-        return images, [False] * len(images)
-
-    pipe.safety_checker = disabled_safety_checker
-    pipe.requires_safety_checker = False
 
     return pipe
 
