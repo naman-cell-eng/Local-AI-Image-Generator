@@ -6,6 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import streamlit as st
+from PIL import Image, ImageOps
 from PIL.PngImagePlugin import PngInfo
 
 from prompt_studio.negatives import DEFAULT_NEGATIVE_PROMPT
@@ -55,19 +56,34 @@ def portrait_snapshot():
     return str(snapshot)
 
 
+def load_face_adapter(pipe):
+    from huggingface_hub import hf_hub_download
+
+    repo = "h94/IP-Adapter"
+    weight = "ip-adapter-plus-face_sd15.safetensors"
+    adapter = hf_hub_download(repo, f"models/{weight}", token=False)
+    for filename in ("config.json", "model.safetensors"):
+        hf_hub_download(repo, f"models/image_encoder/{filename}",
+                        revision=Path(adapter).parent.parent.name, token=False)
+    pipe.load_ip_adapter(str(Path(adapter).parent), subfolder="", weight_name=weight,
+                         image_encoder_folder="image_encoder", local_files_only=True)
+    pipe.set_ip_adapter_scale(0.7)
+
+
 class ModelSlot:
     """Serialize model switches and inference across Streamlit sessions."""
 
     def __init__(self):
         self.lock = threading.Lock()
+        self.with_face = False
         self.name = None
         self.pipe = None
 
-    def select(self, name):
+    def select(self, name, with_face=False):
         import torch
         from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
 
-        if self.name == name:
+        if self.name == name and self.with_face == with_face:
             return self.pipe
         if not torch.cuda.is_available():
             raise RuntimeError("CUDA is unavailable. Launch the app from your CUDA-enabled PyTorch environment.")
@@ -102,12 +118,15 @@ class ModelSlot:
                 str(CHECKPOINT), torch_dtype=torch.float16, use_safetensors=True
             )
         pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
+        if with_face:
+            load_face_adapter(pipe)
         if name in HUB_MODELS:
             pipe.enable_model_cpu_offload()
             self.pipe = pipe
         else:
             self.pipe = pipe.to("cuda")
         self.name = name
+        self.with_face = with_face
         return self.pipe
 
 
@@ -116,7 +135,7 @@ def model_slot():
     return ModelSlot()
 
 
-def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model):
+def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model, face=None):
     import torch
 
     generator = torch.Generator(device="cpu").manual_seed(seed)
@@ -124,7 +143,7 @@ def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model):
     torch.cuda.reset_peak_memory_stats()
     start = time.perf_counter()
     image = pipe(prompt, negative_prompt=negative, width=width, height=height,
-                 num_inference_steps=steps, guidance_scale=cfg, generator=generator).images[0]
+                 num_inference_steps=steps, guidance_scale=cfg, generator=generator, ip_adapter_image=face).images[0]
     torch.cuda.synchronize()
     seconds = time.perf_counter() - start
     peak = torch.cuda.max_memory_allocated() / 1024**3
@@ -173,6 +192,10 @@ editor, viewer = st.columns([2, 3], gap="large")
 with editor.container(key="compose"):
     user_prompt = st.text_area("Describe your image", height=150,
                                placeholder="A cyclist in the rain, Hyderabad at dusk")
+    reference = None
+    if model == PORTRAIT_MODEL:
+        with st.expander("Reference face (optional)"):
+            reference = st.file_uploader("Choose a cropped, single-face portrait", type=["jpg", "jpeg", "png"])
     single = st.button("Generate", type="primary", use_container_width=True)
 with viewer.container(key="preview"):
     st.subheader("Preview")
@@ -188,15 +211,22 @@ if single:
         seed = secrets.randbits(32) if seed_input == -1 else seed_input
         slot = model_slot()
         try:
+            face = None
+            if reference is not None:
+                reference.seek(0)
+                with Image.open(reference) as photo:
+                    face = ImageOps.exif_transpose(photo).convert("RGB")
+                    face.thumbnail((768, 768))
+            with_face = face is not None
             with slot.lock:
-                if slot.name != model:
+                if slot.name != model or slot.with_face != with_face:
                     with st.spinner(f"Loading {model}…"):
-                        slot.select(model)
+                        slot.select(model, with_face)
                 with st.spinner("Generating artwork…"):
                     batch = []
                     for count in ([20, 30, 50] if compare else [steps]):
                         result = generate(slot.pipe, prompt, negative, 512 if compare else width,
-                                          512 if compare else height, count, cfg, seed, model)
+                                          512 if compare else height, count, cfg, seed, model, face)
                         batch.append(result)
                         st.session_state.results = batch.copy()
         except Exception as error:
