@@ -15,6 +15,7 @@ PHOTO_MODEL = "Realistic Vision V6"
 ART_MODEL = "DreamShaper 8"
 PORTRAIT_MODEL = "epiCRealism"
 TURBO_MODEL = "SD-Turbo"
+LOCAL_MODEL_PREFIX = "Local · "
 HUB_MODELS = {
     ART_MODEL: "Lykon/dreamshaper-8",
     PORTRAIT_MODEL: "emilianJR/epiCRealism",
@@ -25,6 +26,34 @@ DIMENSIONS = (256, 384, 512, 576, 768)
 POLISH_DIMENSIONS = {256: 384, 384: 576, 512: 768}
 SEED_LIMIT = 2**32
 STYLES = {"Auto": "", "As written": "", "Anime": "anime illustration", "Photo": "natural photography"}
+
+
+def local_checkpoints():
+    directory = ROOT / "models" / "checkpoints"
+    return {f"{LOCAL_MODEL_PREFIX}{path.name}": path
+            for path in sorted(directory.glob("*.safetensors"), key=lambda file: file.name.casefold())
+            if path.is_file() and path.name.casefold() != CHECKPOINT.name.casefold()}
+
+
+def validate_local_checkpoint(path):
+    from safetensors import SafetensorError, safe_open
+
+    # A full SD 1.x checkpoint has a 4-channel U-Net and a 768-wide CLIP encoder.
+    unet_input = "model.diffusion_model.input_blocks.0.0.weight"
+    clip_embedding = "cond_stage_model.transformer.text_model.embeddings.token_embedding.weight"
+    vae_input = "first_stage_model.encoder.conv_in.weight"
+    message = f"{path.name} is not a full Stable Diffusion 1.x text-to-image checkpoint."
+    try:
+        with safe_open(str(path), framework="pt", device="cpu") as weights:
+            keys = set(weights.keys())
+            if not {unet_input, clip_embedding, vae_input}.issubset(keys):
+                raise ValueError(message)
+            conv_shape = weights.get_slice(unet_input).get_shape()
+            text_shape = weights.get_slice(clip_embedding).get_shape()
+            if len(conv_shape) != 4 or conv_shape[1] != 4 or len(text_shape) != 2 or text_shape[1] != 768:
+                raise ValueError(message)
+    except (OSError, SafetensorError) as error:
+        raise ValueError(f"Could not open checkpoint {path.name}: {error}") from error
 
 
 def compose_prompt(idea, model, style):
@@ -133,6 +162,12 @@ class ModelSlot:
             raise RuntimeError("CUDA is unavailable. Launch the app from your CUDA-enabled PyTorch environment.")
         if name == PHOTO_MODEL and not CHECKPOINT.is_file():
             raise FileNotFoundError(f"Place the Realistic Vision checkpoint at {CHECKPOINT}")
+        custom = None
+        if name not in MODELS:
+            custom = local_checkpoints().get(name)
+            if custom is None:
+                raise FileNotFoundError("The selected local checkpoint is missing.")
+            validate_local_checkpoint(custom)
 
         self.clear()
         if name == BASE_MODEL:
@@ -162,7 +197,7 @@ class ModelSlot:
             )
         else:
             pipe = pipeline_class.from_single_file(
-                str(CHECKPOINT), torch_dtype=torch.float16, use_safetensors=True,
+                str(custom or CHECKPOINT), torch_dtype=torch.float16, use_safetensors=True,
                 safety_checker=None,
                 requires_safety_checker=False,
             )
@@ -287,7 +322,9 @@ def prompt_overflow(tokenizer, prompt, negative, cfg):
 def saved_settings(image):
     info = image.info
     model = info.get("model")
-    if model not in MODELS or not info.get("prompt"):
+    if not isinstance(model, str) or not info.get("prompt"):
+        return None
+    if model not in MODELS and (not model.startswith(LOCAL_MODEL_PREFIX) or model not in local_checkpoints()):
         return None
     try:
         seed, steps, cfg = int(info["seed"]), int(info["steps"]), float(info["cfg"])
