@@ -15,6 +15,24 @@ import darkroom_engine as engine
     "Set DARKROOM_TEST_DIFFUSERS=1 to exercise the installed Diffusers pipelines",
 )
 class DiffusersRendering(unittest.TestCase):
+    def test_local_checkpoint_header(self):
+        import torch
+        from safetensors.torch import save_file
+
+        with tempfile.TemporaryDirectory() as temporary:
+            checkpoint = Path(temporary) / "model.safetensors"
+            weights = {
+                "model.diffusion_model.input_blocks.0.0.weight": torch.zeros(1, 4, 1, 1),
+                "cond_stage_model.transformer.text_model.embeddings.token_embedding.weight": torch.zeros(1, 768),
+                "first_stage_model.encoder.conv_in.weight": torch.zeros(1, 3, 1, 1),
+            }
+            save_file(weights, str(checkpoint))
+            engine.validate_local_checkpoint(checkpoint)
+            weights["model.diffusion_model.input_blocks.0.0.weight"] = torch.zeros(1, 9, 1, 1)
+            save_file(weights, str(checkpoint))
+            with self.assertRaisesRegex(ValueError, "full Stable Diffusion 1.x"):
+                engine.validate_local_checkpoint(checkpoint)
+
     def test_text_refinement_and_region_edit(self):
         import torch
         from diffusers import (
