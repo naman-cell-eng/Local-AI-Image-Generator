@@ -19,6 +19,7 @@ class RenderWorkflows(unittest.TestCase):
         root.start()
         self.addCleanup(root.stop)
         torch = Mock()
+        torch.cuda.get_device_properties.return_value.total_memory = 4 * 1024**3
         torch.cuda.max_memory_allocated.return_value = 2**30
         modules = patch.dict(sys.modules, torch=torch)
         modules.start()
@@ -68,8 +69,6 @@ class RenderWorkflows(unittest.TestCase):
             self.assertIsNone(engine.saved_settings(image))
 
     def test_model_switches_for_four_gb_card(self):
-        torch = sys.modules["torch"]
-        torch.cuda.get_device_properties.return_value.total_memory = 4 * 1024**3
         diffusion = Mock()
         checkpoint = self.root / "checkpoint.safetensors"
         checkpoint.touch()
@@ -141,6 +140,26 @@ class RenderWorkflows(unittest.TestCase):
         self.assertEqual(list(engine.prompt_overflow(tokenizer, "positive", "negative", 0)),
                          [("Prompt", 80, 77)])
         tokenizer.assert_called_once_with("positive", truncation=False, verbose=False)
+
+    def test_region_edit_dispatches_mask_and_preserves_surrounding_pixels(self):
+        diffusion = Mock()
+        slot = engine.ModelSlot()
+        with patch.dict(sys.modules, diffusers=diffusion):
+            pipe = slot.select(engine.BASE_MODEL, refine=True, inpaint=True)
+            self.assertIs(pipe, diffusion.StableDiffusionInpaintPipeline.from_pretrained.return_value)
+            self.assertFalse(slot.matches(engine.BASE_MODEL, False, True, False))
+
+        original = Image.new("RGB", (384, 256), "blue")
+        pipe.return_value = SimpleNamespace(images=[Image.new("RGB", original.size, "red")])
+        path, _ = self.render(pipe, source=original, edit_box=(25, 25, 75, 75))
+        mask = pipe.call_args.kwargs["mask_image"]
+        self.assertEqual(mask.getbbox(), (96, 64, 288, 192))
+        with Image.open(path) as image:
+            self.assertEqual(image.getpixel((95, 128)), (0, 0, 255))
+            self.assertEqual(image.getpixel((192, 128)), (255, 0, 0))
+            self.assertEqual(image.info["edit_box_percent"], "25,25,75,75")
+        with self.assertRaises(ValueError):
+            self.render(pipe, source=original, edit_box=(25, 25, 25, 75))
 
     def test_failed_save_leaves_no_gallery_entry(self):
         broken = Mock()
