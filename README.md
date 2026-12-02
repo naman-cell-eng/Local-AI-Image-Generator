@@ -1,37 +1,39 @@
-# Local AI Image Generator
+# Darkroom · Local AI Image Generator
 
-I built this project to generate images locally on my RTX 3050 laptop GPU with 4 GB of VRAM. It started as a Python script that turned a text prompt into a PNG. The latest version, **Darkroom**, is a Streamlit app with four models for general images, photography, illustration and portraits.
+Darkroom turns a text prompt into a PNG on your own NVIDIA GPU. I built it around an RTX 3050 laptop with 4 GB of VRAM, using Streamlit, PyTorch and Hugging Face Diffusers. Type a scene, choose a model and click **Generate**. The app loads the selected model on the first generation.
 
-The original generator is on `main`. [Open the Darkroom branch](https://github.com/naman-cell-eng/Local-AI-Image-Generator/tree/codex/local-generator-benchmark) for the four-model app.
+## Choose a model
+
+| Model | Try it for | Weights |
+| --- | --- | --- |
+| Stable Diffusion 1.5 | A baseline for trying a new prompt | Uses a cached pipeline or downloads it |
+| Realistic Vision V6 | Photographic scenes | Requires the local checkpoint below |
+| DreamShaper 8 | Illustration and anime | Downloads on first use |
+| epiCRealism | Portraits, optionally guided by a cropped face photo | Downloads on first use, with extra weights for face guidance |
+
+## Run on Windows
+
+If your project environment is already active, run `python -m streamlit run app.py`. For a fresh install, use Python 3.11 and an NVIDIA driver that supports the CUDA build of PyTorch you install. The example below uses CUDA 12.8.
+
+```powershell
+git clone https://github.com/naman-cell-eng/Local-AI-Image-Generator.git
+cd Local-AI-Image-Generator
+py -3.11 -m venv venv
+.\venv\Scripts\python.exe -m pip install torch==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu128
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Open the local URL printed in the terminal. Allow several GB for model downloads. To use Realistic Vision V6, place its checkpoint at `models/checkpoints/realisticVisionV60B1_v60B1VAE.safetensors` inside the project folder.
+
+## Try a first generation
+
+Enter *a cyclist crossing a rain-soaked Hyderabad street at dusk*. Choose **DreamShaper 8** for an illustration, or **Realistic Vision V6** for a photograph. Under **Advanced settings**, choose **As written** to keep your wording or select a prompt style. [Prompt Studio guide](prompt_studio/README.md)
+
+To see how inference steps affect the result, select **Compare 20, 30 and 50 steps at 512 × 512**. Darkroom holds the prompt and seed fixed and reports render time and peak GPU memory for each image. It saves PNGs to `outputs/` with the final prompt, model, seed and generation settings embedded.
 
 ## How it evolved
 
-1. **First image in the terminal.** After learning Python and image processing with Pillow, I checked CUDA access, loaded Stable Diffusion 1.5 with Hugging Face Diffusers, and ran repeated generations to see how GPU memory behaved.
-2. **From script to app.** A Streamlit interface made it possible to enter prompts, change image size and inference steps, and preview and save the result. Realistic Vision V6 added a local checkpoint for photography. Prompt Studio added presets for lighting, camera and detail.
-3. **Darkroom.** DreamShaper 8 added a choice for illustration and anime. epiCRealism added portrait generation with an optional reference face. Both use CPU offloading to reduce GPU memory use.
-
-## What you can do in Darkroom
-
-| Model | What to try |
-| --- | --- |
-| Stable Diffusion 1.5 | Generate a baseline image to compare with the other models. |
-| Realistic Vision V6 | Turn a scene description into a photograph. |
-| DreamShaper 8 | Render the same scene as an illustration or anime frame. |
-| epiCRealism | Describe a portrait, optionally adding a cropped face photo to guide the likeness. |
-
-To see what extra inference steps buy you, Darkroom can render the same prompt and seed at **20, 30 and 50 steps** at 512 × 512. Each result shows render time and peak GPU memory allocated by PyTorch. Saved PNGs in `outputs/` include the prompt, model, seed and generation settings.
-
-## Run Darkroom on Windows
-
-From an existing clone, with your Python 3.11 environment active and CUDA-enabled PyTorch installed, run the following commands.
-
-```powershell
-git fetch origin
-git switch codex/local-generator-benchmark
-python -m pip install -r requirements.txt
-python -m streamlit run app.py
-```
-
-Open the local URL printed by Streamlit. Stable Diffusion 1.5, DreamShaper 8 and epiCRealism download their weights on first use if needed. Realistic Vision V6 uses a local checkpoint. [First-time setup and checkpoint location](https://github.com/naman-cell-eng/Local-AI-Image-Generator/blob/codex/local-generator-benchmark/README.md#first-time-setup)
+The first terminal scripts checked CUDA, loaded Stable Diffusion 1.5 and tested repeated generations. The Streamlit app added previews and PNG downloads, then Realistic Vision V6 and Prompt Studio’s lighting, camera and detail presets. Darkroom added DreamShaper 8, epiCRealism with optional face guidance, and CPU offloading for those two models. The [earlier app](extras/archive/previous_app.py) and [small working examples](extras/examples/) trace that progression.
 
 Built by **Naman Upadhyay**, Chemical Engineering, BITS Pilani, Hyderabad Campus.

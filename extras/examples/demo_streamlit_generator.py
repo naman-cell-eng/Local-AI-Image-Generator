@@ -8,16 +8,12 @@ model_id = "runwayml/stable-diffusion-v1-5"
 def load_model():
     pipe = StableDiffusionPipeline.from_pretrained(
         model_id,
-        torch_dtype=torch.float16
+        torch_dtype=torch.float16,
+        safety_checker=None,
+        requires_safety_checker=False,
     )
 
     pipe = pipe.to("cuda")
-
-    def disabled_safety_checker(images, **kwargs):
-        return images, [False] * len(images)
-
-    pipe.safety_checker = disabled_safety_checker
-    pipe.requires_safety_checker = False
 
     return pipe
 
