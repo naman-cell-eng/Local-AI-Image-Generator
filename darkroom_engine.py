@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 from PIL.PngImagePlugin import PngInfo
 
 
@@ -96,14 +96,15 @@ class ModelSlot:
     def __init__(self):
         self.lock = threading.Lock()
         self.refine = False
+        self.inpaint = False
         self.with_face = False
         self.low_vram = False
         self.name = None
         self.pipe = None
 
-    def matches(self, name, with_face, refine, low_vram):
-        return (self.name, self.with_face, self.refine, self.low_vram) == (
-            name, with_face, refine, low_vram
+    def matches(self, name, with_face, refine, low_vram, inpaint=False):
+        return (self.name, self.with_face, self.refine, self.low_vram, self.inpaint) == (
+            name, with_face, refine, low_vram, inpaint
         )
 
     def clear(self):
@@ -114,14 +115,19 @@ class ModelSlot:
         gc.collect()
         torch.cuda.empty_cache()
 
-    def select(self, name, with_face=False, refine=False, low_vram=False):
+    def select(self, name, with_face=False, refine=False, low_vram=False, inpaint=False):
         import torch
         from diffusers import (DPMSolverMultistepScheduler, StableDiffusionPipeline,
-                               StableDiffusionImg2ImgPipeline)
+                               StableDiffusionImg2ImgPipeline, StableDiffusionInpaintPipeline)
 
-        pipeline_class = StableDiffusionImg2ImgPipeline if refine else StableDiffusionPipeline
+        if inpaint:
+            pipeline_class = StableDiffusionInpaintPipeline
+        elif refine:
+            pipeline_class = StableDiffusionImg2ImgPipeline
+        else:
+            pipeline_class = StableDiffusionPipeline
 
-        if self.matches(name, with_face, refine, low_vram):
+        if self.matches(name, with_face, refine, low_vram, inpaint):
             return self.pipe
         if not torch.cuda.is_available():
             raise RuntimeError("CUDA is unavailable. Launch the app from your CUDA-enabled PyTorch environment.")
@@ -176,13 +182,31 @@ class ModelSlot:
             self.pipe = pipe.to("cuda")
         self.name = name
         self.refine = refine
+        self.inpaint = inpaint
         self.with_face = with_face
         self.low_vram = low_vram
         return self.pipe
 
 
+def image_canvas(source, size):
+    return ImageOps.fit(source, size, method=Image.Resampling.LANCZOS)
+
+
+def region_mask(size, edit_box):
+    width, height = size
+    left, top, right, bottom = edit_box
+    if not (0 <= left < right <= 100 and 0 <= top < bottom <= 100):
+        raise ValueError("Choose an edit region with positive width and height.")
+    mask = Image.new("L", size)
+    ImageDraw.Draw(mask).rectangle((
+        left * width // 100, top * height // 100,
+        right * width // 100 - 1, bottom * height // 100 - 1,
+    ), fill=255)
+    return mask
+
+
 def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model, face=None,
-             source=None, strength=0.55, on_progress=None):
+             source=None, strength=0.55, on_progress=None, edit_box=None):
     import torch
 
     if model == TURBO_MODEL:
@@ -194,10 +218,15 @@ def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model, fac
     torch.cuda.reset_peak_memory_stats()
     start = time.perf_counter()
     if source is None:
+        if edit_box is not None:
+            raise ValueError("Choose a starting image for region editing.")
         inputs = dict(width=width, height=height)
     else:
-        canvas = ImageOps.fit(source, (width, height), method=Image.Resampling.LANCZOS)
+        canvas = image_canvas(source, (width, height))
         inputs = dict(image=canvas, strength=strength)
+    if edit_box is not None:
+        mask = region_mask(canvas.size, edit_box)
+        inputs.update(mask_image=mask, width=width, height=height)
     if face is not None:
         inputs["ip_adapter_image"] = face
     if on_progress is not None:
@@ -208,6 +237,10 @@ def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model, fac
         inputs["callback_on_step_end"] = report_step
     image = pipe(prompt, negative_prompt=negative, num_inference_steps=steps,
                  guidance_scale=cfg, generator=generator, **inputs).images[0]
+    if edit_box is not None:
+        # Soften the seam inside the region without changing pixels outside it.
+        interior = ImageChops.multiply(mask, mask.filter(ImageFilter.GaussianBlur(3)))
+        image = Image.composite(image, canvas, interior)
     torch.cuda.synchronize()
     seconds = time.perf_counter() - start
     peak = torch.cuda.max_memory_allocated() / 1024**3
@@ -218,6 +251,8 @@ def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model, fac
     metadata.add_text("mode", "refine" if source is not None else "text")
     if source is not None:
         metadata.add_text("strength", str(strength))
+    if edit_box is not None:
+        metadata.add_text("edit_box_percent", ",".join(map(str, edit_box)))
     if face is not None:
         metadata.add_text("face_guidance", "yes")
     folder = ROOT / "outputs"
