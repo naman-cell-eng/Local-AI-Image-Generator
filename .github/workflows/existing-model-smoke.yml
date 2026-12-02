@@ -1,0 +1,81 @@
+name: Render with existing downloadable models
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  models:
+    if: github.head_ref == 'darkroom-existing-model-smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [DreamShaper 8, epiCRealism]
+    env:
+      DARKROOM_SMOKE_MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -r requirements.txt
+      - name: Download weights, render and verify offline cache
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+
+          import huggingface_hub
+          import torch
+          from diffusers import StableDiffusionPipeline, DPMSolverMultistepScheduler
+          from PIL import Image, ImageDraw
+          import darkroom_engine as engine
+
+          torch.set_num_threads(2)
+          model = os.environ["DARKROOM_SMOKE_MODEL"]
+          snapshot = engine.model_snapshot(model)
+          variant = "fp16" if model == engine.ART_MODEL else None
+          pipe = StableDiffusionPipeline.from_pretrained(
+              snapshot, local_files_only=True, variant=variant, use_safetensors=True,
+              torch_dtype=torch.float32, safety_checker=None, requires_safety_checker=False,
+          )
+          face = None
+          if model == engine.PORTRAIT_MODEL:
+              pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
+              engine.load_face_adapter(pipe)
+              face = Image.new("RGB", (224, 224), "#e0d7ce")
+              draw = ImageDraw.Draw(face)
+              draw.ellipse((60, 45, 164, 188), fill="#bb9476")
+              draw.ellipse((85, 94, 99, 104), fill="#422b26")
+              draw.ellipse((125, 94, 139, 104), fill="#422b26")
+
+          hf_hub_download = huggingface_hub.hf_hub_download
+          def cache_only(*args, **kwargs):
+              assert kwargs["local_files_only"]
+              return hf_hub_download(*args, **kwargs)
+          with patch.object(huggingface_hub, "hf_hub_download", cache_only):
+              assert engine.model_snapshot(model) == snapshot
+              if face is not None:
+                  engine.load_face_adapter(pipe)
+          with tempfile.TemporaryDirectory() as temporary, patch.object(engine, "ROOT", Path(temporary)), \
+               patch.object(torch.cuda, "synchronize"), patch.object(torch.cuda, "reset_peak_memory_stats"), \
+               patch.object(torch.cuda, "max_memory_allocated", return_value=0):
+              output, caption = engine.generate(
+                  pipe, "warm portrait, watercolor", "", 256, 256, 2, 6, 7, model, face=face
+              )
+              with Image.open(output) as image:
+                  assert image.size == (256, 256)
+                  assert image.getextrema()[0][0] < image.getextrema()[0][1]
+                  if face is not None:
+                      assert image.info["face_guidance"] == "yes"
+              print(model, "render and offline cache verified.", caption, flush=True)
+          PY
