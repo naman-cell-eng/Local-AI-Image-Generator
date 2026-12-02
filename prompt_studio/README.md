@@ -1,6 +1,6 @@
 # Prompt Studio
 
-Darkroom gives you two ways to shape a prompt. In the app, choose a style under **Studio settings → Advanced settings → Prompt style**. In a Python script, use the original preset builder to combine quality, lighting, camera and detail.
+Darkroom gives you two ways to shape a prompt. In the app, choose a style under **Studio settings → Advanced settings → Prompt style**. Open **Prompt Studio** below the description to apply the same quality, lighting, camera and detail presets as the Python builder. The preview shows the complete positive prompt, including the style. In a Python script, use the original preset builder to combine quality, lighting, camera and detail.
 
 ## Prompt styles in Darkroom
 
@@ -11,7 +11,7 @@ Darkroom gives you two ways to shape a prompt. In the app, choose a style under 
 | Anime | Adds `anime illustration`. |
 | Photo | Adds `natural photography`. |
 
-For example, **Photo** turns `a cyclist at dusk` into `a cyclist at dusk, natural photography`. The **Negative prompt** field starts with the shared default and can be edited or cleared independently. Each saved PNG includes both the final prompt and the negative prompt.
+For example, **Photo** turns `a cyclist at dusk` into `a cyclist at dusk, natural photography`. The **Negative prompt** field starts with the shared default and can be edited or cleared independently. Each saved PNG includes the final prompt and negative prompt settings. SD-Turbo uses the positive prompt with guidance disabled. When you reuse settings from a saved PNG, Darkroom restores the final prompt and resets the style and presets so the modifiers are applied once.
 
 ## Use the preset builder in Python
 
@@ -34,3 +34,4 @@ print(negative)  # blurry, watermark
 ```
 
 Omit the last two arguments to use the shared default negative prompt. Preset names are case-sensitive. See the [full preset list](presets.py), the [default negative prompt](negatives.py), or the [Darkroom setup guide](../README.md#run-on-windows).
+
