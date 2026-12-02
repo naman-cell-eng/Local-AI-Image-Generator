@@ -13,7 +13,7 @@ Darkroom turns a text prompt into a PNG on your own NVIDIA GPU. I built it aroun
 
 ## Run on Windows
 
-For an existing Windows clone on `main`, run `git pull --ff-only` once to get the launcher. Then double-click **Start-Darkroom.cmd** each time you want to generate images. It checks for updates, fast-forwards a clean checkout, and starts Streamlit. Local changes, a different branch or a failed fetch leave you on your installed version. Keep models and outputs in their ignored folders. The launcher uses `venv`, `.venv`, or the active Python environment.
+If you already have the launcher, close the running app and double-click **Start-Darkroom.cmd** after an update. For an older clone, switch to `main` and run `git pull --ff-only` once. The launcher checks for updates, fast-forwards a clean checkout, and starts Streamlit. Local changes, a different branch or a failed fetch leave you on your installed version. Keep models and outputs in their ignored folders. The launcher uses `venv`, `.venv`, or the active Python environment.
 
 If your project environment is already active, run `python -m streamlit run app.py`. For a fresh install, use Python 3.11 and an NVIDIA driver that supports the CUDA build of PyTorch you install. The example below uses CUDA 12.8.
 
@@ -32,9 +32,19 @@ Open the local URL printed in the terminal. Allow several GB for model downloads
 
 Enter *a cyclist crossing a rain-soaked Hyderabad street at dusk*. Choose **DreamShaper 8** for an illustration, or **Realistic Vision V6** for a photograph. Under **Advanced settings**, choose **As written** to keep your wording or select a prompt style. [Prompt Studio guide](prompt_studio/README.md)
 
-Start at the default **512 × 512**. Leave the seed at `-1` for a new variation each time, or enter a fixed seed to see what changes when you adjust one setting. For a guided portrait, select **epiCRealism**, upload a cropped single-face photo under **Reference face**, and describe the scene and lighting you want.
+Start at the default **512 × 512 and 30 steps**. All four models use CPU offloading on a 4 GB card. The progress bar counts denoising steps after model loading. Leave the seed at `-1` for a new variation each time, or enter a fixed seed to see what changes when you adjust one setting. For a guided portrait, select **epiCRealism**, upload a cropped single-face photo under **Reference face**, and describe the scene and lighting you want.
 
 To explore the trade-off between time and detail, select **Compare 20, 30 and 50 steps at 512 × 512**. Darkroom keeps the prompt and seed fixed and reports render time and peak GPU memory allocated by PyTorch for each run. Timing starts after the model loads. Each PNG in your local `outputs/` folder includes the final prompt, negative prompt, model, seed, steps and guidance scale.
+
+## Refine an image
+
+Select **Refine an image**, upload a JPG or PNG, and describe the result you want. For example, start with a street scene and enter *the same street at dusk, warm lights reflected on wet pavement*. Try **0.35** change strength to preserve the layout or **0.70** to give the prompt more influence. The input is center-cropped to the selected width and height. Each render creates a new PNG.
+
+## Revisit a previous result
+
+Turn on **Browse saved images** in the sidebar. Select a PNG from `outputs/` to preview it. **Reuse generation settings** restores the final prompt, negative prompt, model, seed, dimensions, steps and guidance when the PNG contains compatible Darkroom metadata. The style switches to **As written** so the original style is applied only once. **Use as starting image** sends the selected picture into the refinement workflow. Older PNGs without settings can still be used as starting images.
+
+Starting images and optional face references stay on your computer. To repeat a reference-based render, supply the original input again. Models and adapter weights may need internet access on first use.
 
 ## How it evolved
 
