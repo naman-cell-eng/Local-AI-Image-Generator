@@ -1,0 +1,53 @@
+name: Download and render with SD-Turbo
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sd-turbo:
+    if: github.head_ref == 'darkroom-turbo-model-smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -r requirements.txt
+      - name: Render a CPU draft from pinned half-precision weights
+        shell: bash
+        run: |
+          python - <<'PY'
+          import tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+
+          import torch
+          from diffusers import StableDiffusionPipeline
+          from PIL import Image
+          import darkroom_engine as engine
+
+          torch.set_num_threads(2)
+          snapshot = engine.model_snapshot(engine.TURBO_MODEL)
+          print("Downloaded checkpoint:", Path(snapshot).name, flush=True)
+          pipe = StableDiffusionPipeline.from_pretrained(
+              snapshot, local_files_only=True, variant="fp16", use_safetensors=True,
+              torch_dtype=torch.float32, safety_checker=None, requires_safety_checker=False,
+          )
+          with tempfile.TemporaryDirectory() as temporary, patch.object(engine, "ROOT", Path(temporary)), \
+               patch.object(torch.cuda, "synchronize"), patch.object(torch.cuda, "reset_peak_memory_stats"), \
+               patch.object(torch.cuda, "max_memory_allocated", return_value=0):
+              output, caption = engine.generate(
+                  pipe, "a lakeside cabin at dusk, warm window light", "", 512, 512, 2, 0, 42, engine.TURBO_MODEL
+              )
+              with Image.open(output) as image:
+                  assert image.size == (512, 512)
+                  assert image.getextrema()[0][0] < image.getextrema()[0][1]
+                  assert engine.saved_settings(image)["turbo_steps"] == 2
+              print("512 × 512 SD-Turbo CPU render and metadata verified:", caption, flush=True)
+          PY
