@@ -53,20 +53,44 @@ def polish_button(path, size, key):
                   on_click=select_starting_image, args=(path, target))
 
 
+@st.cache_data(max_entries=1024, show_spinner=False)
+def searchable_png_text(path, modified_ns):
+    terms = [path.stem]
+    try:
+        with Image.open(path) as image:
+            terms.extend(str(image.info.get(field, "")) for field in ("prompt", "model", "seed"))
+    except (OSError, Image.DecompressionBombError):
+        pass
+    return " ".join(terms).casefold()
+
+
 def browse_outputs():
     folder = ROOT / "outputs"
     timestamps = {}
     for path in folder.glob("*.png"):
         try:
-            timestamps[path] = path.stat().st_mtime
+            timestamps[path] = path.stat().st_mtime_ns
         except FileNotFoundError:
             continue
     paths = sorted(timestamps, key=timestamps.get, reverse=True)
     if not paths:
         st.info("Your saved PNGs will appear here after your first generation.")
         return
+
+    terms = st.text_input("Find by prompt, model, seed or filename", key="gallery_search").casefold().split()
+    if terms:
+        matches = []
+        for path in paths:
+            description = searchable_png_text(path, timestamps[path])
+            if all(term in description for term in terms):
+                matches.append(path)
+        paths = matches
+        if not paths:
+            st.info("No saved images match your search.")
+            return
+
     def label(item):
-        when = datetime.fromtimestamp(timestamps[item]).strftime("%d %b · %H:%M")
+        when = datetime.fromtimestamp(timestamps[item] / 1e9).strftime("%d %b · %H:%M")
         return f"{when} · {item.stem.removeprefix('image_')[:20]}"
 
     path = st.selectbox("Saved PNGs · newest first", paths, format_func=label)
