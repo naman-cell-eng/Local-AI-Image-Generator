@@ -55,7 +55,7 @@ Darkroom uses CPU offloading on a 4 GB card and tiles VAE encoding and decoding 
 
 ## Revisit a previous result
 
-Turn on **Browse saved images** in the sidebar. Select a PNG from `outputs/` to preview it. **Reuse generation settings** restores the final prompt, negative prompt, model, seed, dimensions, steps and guidance when the PNG contains compatible Darkroom metadata. The style switches to **As written** so the original style is applied only once. **Use as starting image** sends the selected picture into the refinement workflow. Older PNGs without settings can still be used as starting images.
+Turn on **Browse saved images** in the sidebar. Search by prompt, model, seed or filename and select a PNG from `outputs/` to preview it. **Reuse generation settings** restores the final prompt, negative prompt, model, seed, dimensions, steps and guidance when the PNG contains compatible Darkroom metadata. The style switches to **As written** so the original style is applied only once. **Use as starting image** sends the selected picture into the refinement workflow. Older PNGs without settings can still be used as starting images.
 
 Starting images and optional face references stay on your computer. To repeat a reference-based render, supply the original input again. Models and adapter weights may need internet access on first use.
 
