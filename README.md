@@ -30,10 +30,14 @@ Open the local URL printed in the terminal. Allow several GB for model downloads
 
 Enter *a cyclist crossing a rain-soaked Hyderabad street at dusk*. Choose **DreamShaper 8** for an illustration, or **Realistic Vision V6** for a photograph. Under **Advanced settings**, choose **As written** to keep your wording or select a prompt style. [Prompt Studio guide](prompt_studio/README.md)
 
-To see how inference steps affect the result, select **Compare 20, 30 and 50 steps at 512 × 512**. Darkroom holds the prompt and seed fixed and reports render time and peak GPU memory for each image. It saves PNGs to `outputs/` with the final prompt, model, seed and generation settings embedded.
+Start at the default **512 × 512**. Leave the seed at `-1` for a new variation each time, or enter a fixed seed to see what changes when you adjust one setting. For a guided portrait, select **epiCRealism**, upload a cropped single-face photo under **Reference face**, and describe the scene and lighting you want.
+
+To explore the trade-off between time and detail, select **Compare 20, 30 and 50 steps at 512 × 512**. Darkroom keeps the prompt and seed fixed and reports render time and peak GPU memory allocated by PyTorch for each run. Timing starts after the model loads. Each PNG in your local `outputs/` folder includes the final prompt, negative prompt, model, seed, steps and guidance scale.
 
 ## How it evolved
 
-The first terminal scripts checked CUDA, loaded Stable Diffusion 1.5 and tested repeated generations. The Streamlit app added previews and PNG downloads, then Realistic Vision V6 and Prompt Studio’s lighting, camera and detail presets. Darkroom added DreamShaper 8, epiCRealism with optional face guidance, and CPU offloading for those two models. The [earlier app](extras/archive/previous_app.py) and [small working examples](extras/examples/) trace that progression.
+1. **Terminal prototype.** I started by checking CUDA access and loading Stable Diffusion 1.5. Once the first prompt produced a PNG, I ran several generations in a row to see how the laptop handled GPU memory. The [GPU checks and stress-test scripts](extras/tools/) are still in the repo.
+2. **Streamlit and Prompt Studio.** A browser interface made it easier to adjust settings, preview an image and save it. Realistic Vision V6 introduced local checkpoint loading, while Prompt Studio let me combine lighting, camera and detail presets in a Python script. The [earlier app](extras/archive/previous_app.py) preserves that stage.
+3. **Darkroom.** DreamShaper 8 added a model for illustration and epiCRealism added portraits with optional face guidance. Both use CPU offloading to move model components onto the GPU as needed. The step comparison grew out of the original memory tests and now makes the cost of extra steps visible in the app.
 
 Built by **Naman Upadhyay**, Chemical Engineering, BITS Pilani, Hyderabad Campus.
