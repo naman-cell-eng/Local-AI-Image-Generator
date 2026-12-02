@@ -21,6 +21,9 @@ class DarkroomUI(unittest.TestCase):
             root = Path(temporary)
             outputs = root / "outputs"
             outputs.mkdir()
+            checkpoints = root / "models" / "checkpoints"
+            checkpoints.mkdir(parents=True)
+            (checkpoints / "custom.safetensors").touch()
             metadata = PngInfo()
             for key, value in {
                 "model": darkroom_engine.TURBO_MODEL, "prompt": "a street at dusk",
@@ -32,6 +35,8 @@ class DarkroomUI(unittest.TestCase):
             with patch.object(darkroom_engine, "ROOT", root):
                 app = AppTest.from_file("app.py").run()
                 self.assertFalse(app.exception)
+                self.assertIn(f"{darkroom_engine.LOCAL_MODEL_PREFIX}custom.safetensors",
+                              app.radio(key="model").options)
                 app.toggle(key="library").set_value(True).run()
                 app.text_input(key="gallery_search").set_value("does not match").run()
                 self.assertTrue(any("No saved images match" in item.value for item in app.info))
