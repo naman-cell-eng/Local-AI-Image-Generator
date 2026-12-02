@@ -37,6 +37,10 @@ class DarkroomUI(unittest.TestCase):
                 self.assertFalse(app.exception)
                 self.assertIn(f"{darkroom_engine.LOCAL_MODEL_PREFIX}custom.safetensors",
                               app.radio(key="model").options)
+                app.session_state["results"] = [(outputs / "draft.png", "Draft preview")]
+                app.run()
+                self.assertFalse(app.exception)
+                self.assertIn("768", app.button(key="polish_draft").label)
                 app.toggle(key="library").set_value(True).run()
                 app.text_input(key="gallery_search").set_value("does not match").run()
                 self.assertTrue(any("No saved images match" in item.value for item in app.info))
