@@ -10,6 +10,7 @@ Darkroom turns a text prompt into a PNG on your own NVIDIA GPU. I built it aroun
 | Realistic Vision V6 | Photographic scenes | Requires the local checkpoint below |
 | DreamShaper 8 | Illustration and anime | Downloads on first use |
 | epiCRealism | Portraits, optionally guided by a cropped face photo | Downloads on first use, with extra weights for face guidance |
+| SD-Turbo | Text-to-image drafts at 512 × 512 in 1–4 steps | Downloads about 2.6 GB on first use. [Model card and terms](https://huggingface.co/stabilityai/sd-turbo) |
 
 ## Run on Windows
 
@@ -32,13 +33,23 @@ Open the local URL printed in the terminal. Allow several GB for model downloads
 
 Enter *a cyclist crossing a rain-soaked Hyderabad street at dusk*. Choose **DreamShaper 8** for an illustration, or **Realistic Vision V6** for a photograph. Under **Advanced settings**, choose **As written** to keep your wording or select a prompt style. [Prompt Studio guide](prompt_studio/README.md)
 
-Start at the default **512 × 512 and 30 steps**. All four models use CPU offloading on a 4 GB card. The progress bar counts denoising steps after model loading. Leave the seed at `-1` for a new variation each time, or enter a fixed seed to see what changes when you adjust one setting. For a guided portrait, select **epiCRealism**, upload a cropped single-face photo under **Reference face**, and describe the scene and lighting you want.
+Open **Prompt Studio** below the description to add lighting, camera, quality and detail presets. The preview shows the exact positive prompt that Darkroom sends to the selected model.
 
-To explore the trade-off between time and detail, select **Compare 20, 30 and 50 steps at 512 × 512**. Darkroom keeps the prompt and seed fixed and reports render time and peak GPU memory allocated by PyTorch for each run. Timing starts after the model loads. Each PNG in your local `outputs/` folder includes the final prompt, negative prompt, model, seed, steps and guidance scale.
+Start at **512 × 512 and 30 steps**, or choose **SD-Turbo** for a quick draft with a positive prompt. Darkroom warns when a prompt exceeds the loaded model's token budget. For a guided portrait, select **epiCRealism**, upload a cropped single-face photo under **Reference face**, and describe the scene and lighting you want.
+
+Set **Variations** to 2 or 4 to render the same prompt with consecutive seeds, one image at a time. A seed of `-1` picks a random starting seed. Enter a fixed seed to repeat the same sequence. For the four standard models, **Compare 20, 30 and 50 steps at 512 × 512** holds the prompt and seed fixed and varies the step count. In **Text to image**, **Compare with model** holds the composed prompt, seed and canvas fixed while loading each model in turn. An SD-Turbo comparison uses two draft steps and zero guidance.
+
+The progress bar counts denoising steps after model loading. Each result reports render time and peak GPU memory allocated by PyTorch. The PNG in `outputs/` includes the final prompt, model, seed, and sampling settings.
 
 ## Refine an image
 
 Select **Refine an image**, upload a JPG or PNG, and describe the result you want. For example, start with a street scene and enter *the same street at dusk, warm lights reflected on wet pavement*. Try **0.35** change strength to preserve the layout or **0.70** to give the prompt more influence. The input is center-cropped to the selected width and height. Each render creates a new PNG.
+
+For a larger version, select **Polish at 768 × 768** on a 512 × 512 result, then click **Generate**. This uses your image as the starting point for another diffusion pass at 1.5× its original dimensions, with 0.30 change strength and **Lower VRAM** enabled. Polishing an SD-Turbo draft selects **DreamShaper 8** for that pass. You can choose one of the other refinement models before generating.
+
+## GPU memory
+
+Darkroom uses CPU offloading on a 4 GB card and tiles VAE encoding and decoding for larger canvases. **Lower VRAM** offloads smaller model parts and can increase render time. If a 768-pixel render still runs out of memory, try 576 or 512 pixels. Open **GPU and setup** to check CUDA, see free VRAM and unload the cached model.
 
 ## Revisit a previous result
 
