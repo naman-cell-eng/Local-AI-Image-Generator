@@ -1,5 +1,6 @@
 import secrets
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 
 import streamlit as st
@@ -8,8 +9,8 @@ from PIL import Image
 from darkroom_engine import (
     ART_MODEL, CHECKPOINT, DIMENSIONS, MODELS, POLISH_DIMENSIONS, PORTRAIT_MODEL, ROOT,
     SEED_LIMIT, STYLES, TURBO_MODEL,
-    ModelSlot, compose_prompt, generate, image_canvas, prompt_overflow, read_source, region_mask,
-    saved_settings,
+    LOCAL_MODEL_PREFIX, ModelSlot, compose_prompt, generate, image_canvas, local_checkpoints,
+    prompt_overflow, read_source, region_mask, saved_settings,
 )
 from prompt_studio import build_prompt
 from prompt_studio.negatives import DEFAULT_NEGATIVE_PROMPT
@@ -136,6 +137,7 @@ def show_gpu():
     st.caption(f"{free / 1024**3:.2f} of {total / 1024**3:.2f} GiB VRAM free · PyTorch {torch.__version__}")
     st.caption("Realistic Vision checkpoint found." if CHECKPOINT.is_file()
                else "Realistic Vision checkpoint missing. See the README for its file path.")
+    st.caption(f"Additional local checkpoints found: {len(local_checkpoints())}.")
     slot = model_slot()
     with slot.lock:
         if slot.name and st.button("Unload model", help="Free the GPU memory used by Darkroom."):
@@ -188,7 +190,14 @@ with st.sidebar:
     mode = st.radio("Workflow", ["Text to image", "Refine an image"], key="mode")
     if mode == "Refine an image" and st.session_state.get("model") == TURBO_MODEL:
         st.session_state["model"] = ART_MODEL
-    models = MODELS[:-1] if mode == "Refine an image" else MODELS
+    models = (*MODELS, *local_checkpoints())
+    if mode == "Refine an image":
+        models = tuple(name for name in models if name != TURBO_MODEL)
+    selected = st.session_state.get("model")
+    if selected and selected not in models:
+        st.session_state["model"] = MODELS[0]
+        if selected.startswith(LOCAL_MODEL_PREFIX):
+            st.warning("The selected local checkpoint is missing from the models folder.")
     model = st.radio("Model", models, key="model")
     turbo = model == TURBO_MODEL
     with st.expander("Advanced settings"):
@@ -209,7 +218,7 @@ with st.sidebar:
         second_model = None
         if mode == "Text to image" and not (turbo or compare):
             second_model = st.selectbox(
-                "Compare with model", [None, *(name for name in MODELS if name != model)],
+                "Compare with model", [None, *(name for name in models if name != model)],
                 format_func=lambda value: value or "Off",
                 help="Compare models at 512 × 512 using the same prompt and seed.",
             )
@@ -356,7 +365,7 @@ def show_result(path, caption):
     except OSError as error:
         st.warning(f"Could not open this result: {error}")
         return
-    st.image(data, caption=caption, use_container_width=True)
+    st.image(BytesIO(data), caption=caption, width="stretch")
     st.download_button("Save PNG", data, file_name=path.name, mime="image/png", key=path.stem)
     st.button("Use as starting image", key=f"refine_{path.stem}",
               on_click=select_starting_image, args=(path,))
