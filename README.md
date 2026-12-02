@@ -12,6 +12,8 @@ Darkroom turns a text prompt into a PNG on your own NVIDIA GPU. I built it aroun
 | epiCRealism | Portraits, optionally guided by a cropped face photo | Downloads on first use, with extra weights for face guidance |
 | SD-Turbo | Text-to-image drafts at 512 × 512 in 1–4 steps | Downloads about 2.6 GB on first use. [Model card and terms](https://huggingface.co/stabilityai/sd-turbo) |
 
+You can add a full **Stable Diffusion 1.x** `.safetensors` checkpoint to `models/checkpoints/`. Reopen Darkroom and select the file under **Model**. Custom checkpoints work with text-to-image, refinement and region editing. Use a complete SD 1.x checkpoint containing the U-Net, text encoder and VAE. Darkroom may download model configuration files on the first use of a checkpoint.
+
 ## Run on Windows
 
 If you already have the launcher, close the running app and double-click **Start-Darkroom.cmd** after an update. For an older clone, switch to `main` and run `git pull --ff-only` once. The launcher checks for updates, fast-forwards a clean checkout, and starts Streamlit. Local changes, a different branch or a failed fetch leave you on your installed version. Keep models and outputs in their ignored folders. The launcher uses `venv`, `.venv`, or the active Python environment.
