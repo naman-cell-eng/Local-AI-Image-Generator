@@ -8,14 +8,22 @@ from PIL import Image, ImageOps
 from PIL.PngImagePlugin import PngInfo
 
 
-
 ROOT = Path(__file__).resolve().parent
 CHECKPOINT = ROOT / "models/checkpoints/realisticVisionV60B1_v60B1VAE.safetensors"
 BASE_MODEL = "Stable Diffusion 1.5"
 PHOTO_MODEL = "Realistic Vision V6"
 ART_MODEL = "DreamShaper 8"
 PORTRAIT_MODEL = "epiCRealism"
-HUB_MODELS = {ART_MODEL: "Lykon/dreamshaper-8", PORTRAIT_MODEL: "emilianJR/epiCRealism"}
+TURBO_MODEL = "SD-Turbo"
+HUB_MODELS = {
+    ART_MODEL: "Lykon/dreamshaper-8",
+    PORTRAIT_MODEL: "emilianJR/epiCRealism",
+    TURBO_MODEL: "stabilityai/sd-turbo",
+}
+MODELS = (BASE_MODEL, PHOTO_MODEL, *HUB_MODELS)
+DIMENSIONS = (256, 384, 512, 576, 768)
+POLISH_DIMENSIONS = {256: 384, 384: 576, 512: 768}
+SEED_LIMIT = 2**32
 STYLES = {"Auto": "", "As written": "", "Anime": "anime illustration", "Photo": "natural photography"}
 
 
@@ -29,18 +37,18 @@ def compose_prompt(idea, model, style):
 
 
 def model_snapshot(name):
-    from huggingface_hub import hf_hub_download
-    from huggingface_hub.errors import LocalEntryNotFoundError
-
     repo = HUB_MODELS[name]
     if name == ART_MODEL:
         revision = "63591bedbcae5cab9fbda622f523d79bcdc92ac9"
+        suffix = ".fp16.safetensors"
+    elif name == TURBO_MODEL:
+        revision = "b261bac6fd2cf515557d5d0707481eafa0485ec2"
         suffix = ".fp16.safetensors"
     else:
         revision = "6522cf856b8c8e14638a0aaa7bd89b1b098aed17"
         suffix = ".safetensors"
     files = (
-        "model_index.json", "feature_extractor/preprocessor_config.json",
+        "model_index.json",
         "scheduler/scheduler_config.json", "tokenizer/merges.txt",
         "tokenizer/special_tokens_map.json", "tokenizer/tokenizer_config.json",
         "tokenizer/vocab.json",
@@ -48,12 +56,11 @@ def model_snapshot(name):
         "unet/config.json", f"unet/diffusion_pytorch_model{suffix}",
         "vae/config.json", f"vae/diffusion_pytorch_model{suffix}",
     )
+    if name != TURBO_MODEL:
+        files += ("feature_extractor/preprocessor_config.json",)
     for filename in files:
         try:
-            try:
-                cached = hf_hub_download(repo, filename, revision=revision, local_files_only=True)
-            except LocalEntryNotFoundError:
-                cached = hf_hub_download(repo, filename, revision=revision, token=False)
+            cached = cached_hub_file(repo, filename, revision)
         except Exception as error:
             cause = error.__cause__ or error
             raise RuntimeError(f"Download failed for {filename}. {type(cause).__name__}: {cause}") from error
@@ -62,15 +69,22 @@ def model_snapshot(name):
     return str(snapshot)
 
 
-def load_face_adapter(pipe):
+def cached_hub_file(repo, filename, revision):
     from huggingface_hub import hf_hub_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
 
+    try:
+        return hf_hub_download(repo, filename, revision=revision, local_files_only=True, token=False)
+    except LocalEntryNotFoundError:
+        return hf_hub_download(repo, filename, revision=revision, token=False)
+
+
+def load_face_adapter(pipe):
     repo = "h94/IP-Adapter"
     weight = "ip-adapter-plus-face_sd15.safetensors"
-    adapter = hf_hub_download(repo, f"models/{weight}", token=False)
+    adapter = cached_hub_file(repo, f"models/{weight}", "main")
     for filename in ("config.json", "model.safetensors"):
-        hf_hub_download(repo, f"models/image_encoder/{filename}",
-                        revision=Path(adapter).parent.parent.name, token=False)
+        cached_hub_file(repo, f"models/image_encoder/{filename}", Path(adapter).parent.parent.name)
     pipe.load_ip_adapter(str(Path(adapter).parent), subfolder="", weight_name=weight,
                          image_encoder_folder="image_encoder", local_files_only=True)
     pipe.set_ip_adapter_scale(0.7)
@@ -83,27 +97,38 @@ class ModelSlot:
         self.lock = threading.Lock()
         self.refine = False
         self.with_face = False
+        self.low_vram = False
         self.name = None
         self.pipe = None
 
-    def select(self, name, with_face=False, refine=False):
+    def matches(self, name, with_face, refine, low_vram):
+        return (self.name, self.with_face, self.refine, self.low_vram) == (
+            name, with_face, refine, low_vram
+        )
+
+    def clear(self):
+        import torch
+
+        self.pipe = None
+        self.name = None
+        gc.collect()
+        torch.cuda.empty_cache()
+
+    def select(self, name, with_face=False, refine=False, low_vram=False):
         import torch
         from diffusers import (DPMSolverMultistepScheduler, StableDiffusionPipeline,
                                StableDiffusionImg2ImgPipeline)
 
         pipeline_class = StableDiffusionImg2ImgPipeline if refine else StableDiffusionPipeline
 
-        if self.name == name and self.with_face == with_face and self.refine == refine:
+        if self.matches(name, with_face, refine, low_vram):
             return self.pipe
         if not torch.cuda.is_available():
             raise RuntimeError("CUDA is unavailable. Launch the app from your CUDA-enabled PyTorch environment.")
         if name == PHOTO_MODEL and not CHECKPOINT.is_file():
             raise FileNotFoundError(f"Place the Realistic Vision checkpoint at {CHECKPOINT}")
 
-        self.pipe = None
-        self.name = None
-        gc.collect()
-        torch.cuda.empty_cache()
+        self.clear()
         if name == BASE_MODEL:
             try:
                 pipe = pipeline_class.from_pretrained(
@@ -122,7 +147,7 @@ class ModelSlot:
                 model_snapshot(name), local_files_only=True, safety_checker=None,
                 requires_safety_checker=False, torch_dtype=torch.float16, use_safetensors=True
             )
-        elif name == ART_MODEL:
+        elif name in (ART_MODEL, TURBO_MODEL):
             pipe = pipeline_class.from_pretrained(
                 model_snapshot(name), local_files_only=True, variant="fp16",
                 torch_dtype=torch.float16, use_safetensors=True,
@@ -135,12 +160,16 @@ class ModelSlot:
                 safety_checker=None,
                 requires_safety_checker=False,
             )
-        if name != ART_MODEL:
+        if name not in (ART_MODEL, TURBO_MODEL):
             pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
         if with_face:
             load_face_adapter(pipe)
+        pipe.vae.enable_tiling()
         gpu_bytes = torch.cuda.get_device_properties(0).total_memory
-        if name in HUB_MODELS or gpu_bytes <= 4 * 1024**3:
+        if low_vram:
+            pipe.enable_sequential_cpu_offload()
+            self.pipe = pipe
+        elif name in HUB_MODELS or gpu_bytes <= 4 * 1024**3:
             pipe.enable_model_cpu_offload()
             self.pipe = pipe
         else:
@@ -148,6 +177,7 @@ class ModelSlot:
         self.name = name
         self.refine = refine
         self.with_face = with_face
+        self.low_vram = low_vram
         return self.pipe
 
 
@@ -155,6 +185,10 @@ def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model, fac
              source=None, strength=0.55, on_progress=None):
     import torch
 
+    if model == TURBO_MODEL:
+        if source is not None or (width, height) != (512, 512) or not 1 <= steps <= 4:
+            raise ValueError("SD-Turbo in Darkroom supports text drafts at 512 × 512 with 1–4 steps.")
+        cfg, negative = 0.0, ""
     generator = torch.Generator(device="cpu").manual_seed(seed)
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
@@ -205,19 +239,38 @@ def read_source(file):
         return ImageOps.exif_transpose(image).convert("RGB")
 
 
+def prompt_overflow(tokenizer, prompt, negative, cfg):
+    texts = {"Prompt": prompt}
+    if cfg > 1 and negative:
+        texts["Negative prompt"] = negative
+    for label, value in texts.items():
+        tokens = tokenizer(value, truncation=False, verbose=False).input_ids
+        if len(tokens) > tokenizer.model_max_length:
+            yield label, len(tokens), tokenizer.model_max_length
+
+
 def saved_settings(image):
     info = image.info
     model = info.get("model")
-    if model not in (BASE_MODEL, PHOTO_MODEL, *HUB_MODELS) or not info.get("prompt"):
+    if model not in MODELS or not info.get("prompt"):
         return None
     try:
         seed, steps, cfg = int(info["seed"]), int(info["steps"]), float(info["cfg"])
         strength = float(info.get("strength", 0.55))
     except (KeyError, ValueError, TypeError, OverflowError):
         return None
-    if not (0 <= seed < 2**32 and 20 <= steps <= 100 and 1 <= cfg <= 15
-            and 0.1 <= strength <= 1 and all(n in (256, 384, 512) for n in image.size)):
+    if model == TURBO_MODEL:
+        valid_parameters = 1 <= steps <= 4 and cfg == 0 and image.size == (512, 512)
+    else:
+        valid_parameters = 20 <= steps <= 100 and 1 <= cfg <= 15
+    if not (valid_parameters and 0 <= seed < SEED_LIMIT and 0.1 <= strength <= 1
+            and all(n in DIMENSIONS for n in image.size)):
         return None
-    return dict(model=model, idea=info["prompt"], negative=info.get("negative_prompt", ""),
-                seed=seed, steps=steps, cfg=cfg, style="As written", width=image.width,
-                height=image.height, compare=False, strength=strength)
+    settings = dict(model=model, idea=info["prompt"], seed=seed, style="As written",
+                    width=image.width, height=image.height, compare=False, strength=strength,
+                    variations=1, quality="None", lighting="None", camera="None", detail="Normal")
+    if model == TURBO_MODEL:
+        settings["turbo_steps"] = steps
+    else:
+        settings.update(steps=steps, cfg=cfg, negative=info.get("negative_prompt", ""))
+    return settings
