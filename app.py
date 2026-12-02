@@ -134,7 +134,8 @@ class ModelSlot:
             pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
         if with_face:
             load_face_adapter(pipe)
-        if name in HUB_MODELS:
+        gpu_bytes = torch.cuda.get_device_properties(0).total_memory
+        if name in HUB_MODELS or gpu_bytes <= 4 * 1024**3:
             pipe.enable_model_cpu_offload()
             self.pipe = pipe
         else:
@@ -195,7 +196,8 @@ with st.sidebar:
     with st.expander("Advanced settings"):
         width = st.selectbox("Width", [256, 384, 512], index=2)
         height = st.selectbox("Height", [256, 384, 512], index=2)
-        steps = st.slider("Inference steps", 20, 100, 50)
+        steps = st.slider("Inference steps", 20, 100, 30,
+                          help="Try 20 for a quick draft. Use the comparison below to judge extra steps.")
         cfg = st.slider("CFG scale", 1.0, 15.0, 8.5)
         seed_input = st.number_input("Seed (−1 for random)", -1, 2**32 - 1, -1)
         style = st.selectbox("Prompt style", list(STYLES))
