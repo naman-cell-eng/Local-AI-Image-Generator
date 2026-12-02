@@ -47,6 +47,8 @@ Select **Refine an image**, upload a JPG or PNG, and describe the result you wan
 
 For a larger version, select **Polish at 768 × 768** on a 512 × 512 result, then click **Generate**. This uses your image as the starting point for another diffusion pass at 1.5× its original dimensions, with 0.30 change strength and **Lower VRAM** enabled. Polishing an SD-Turbo draft selects **DreamShaper 8** for that pass. You can choose one of the other refinement models before generating.
 
+To change just one part of the image, turn on **Edit only a region**. Set the horizontal and vertical ranges until the shaded rectangle covers the part you want to replace. Describe the intended result and click **Generate**. Darkroom keeps the pixels outside the rectangle from the starting canvas and blends the seam inside the edit. Region editing uses the selected refinement model's existing weights.
+
 ## GPU memory
 
 Darkroom uses CPU offloading on a 4 GB card and tiles VAE encoding and decoding for larger canvases. **Lower VRAM** offloads smaller model parts and can increase render time. If a 768-pixel render still runs out of memory, try 576 or 512 pixels. Open **GPU and setup** to check CUDA, see free VRAM and unload the cached model.

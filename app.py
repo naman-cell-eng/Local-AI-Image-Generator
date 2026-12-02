@@ -8,7 +8,8 @@ from PIL import Image
 from darkroom_engine import (
     ART_MODEL, CHECKPOINT, DIMENSIONS, MODELS, POLISH_DIMENSIONS, PORTRAIT_MODEL, ROOT,
     SEED_LIMIT, STYLES, TURBO_MODEL,
-    ModelSlot, compose_prompt, generate, prompt_overflow, read_source, saved_settings,
+    ModelSlot, compose_prompt, generate, image_canvas, prompt_overflow, read_source, region_mask,
+    saved_settings,
 )
 from prompt_studio import build_prompt
 from prompt_studio.negatives import DEFAULT_NEGATIVE_PROMPT
@@ -38,6 +39,7 @@ def select_starting_image(path, polish_size=None):
                                 variations=1, low_vram=True)
     st.session_state["mode"] = "Refine an image"
     st.session_state["starting_path"] = str(path)
+    st.session_state["edit_region"] = False
     st.session_state["upload_version"] = st.session_state.get("upload_version", 0) + 1
     if st.session_state.get("model") == TURBO_MODEL:
         st.session_state["model"] = ART_MODEL
@@ -84,13 +86,14 @@ def browse_outputs():
         steps = settings.get("steps", settings.get("turbo_steps"))
         st.caption(f"{settings['model']} · {steps} steps · seed {settings['seed']}")
         st.text(settings["idea"])
-        if st.button("Reuse generation settings"):
+        if st.button("Reuse generation settings", key="reuse_saved"):
             st.session_state.update(settings)
             if settings["model"] == TURBO_MODEL:
                 st.session_state["mode"] = "Text to image"
     else:
         st.caption("This PNG has no compatible generation settings.")
-    st.button("Use as starting image", on_click=select_starting_image, args=(path,))
+    st.button("Use as starting image", key="refine_saved",
+              on_click=select_starting_image, args=(path,))
     polish_button(path, size, key="polish_saved")
 
 
@@ -116,6 +119,26 @@ def show_gpu():
             st.success("Model unloaded.")
 
 
+def region_controls(source_file, size):
+    st.caption("The shaded part of the starting image will be edited.")
+    left, right = st.slider("Horizontal range (%)", 0, 100, (25, 75), step=5)
+    top, bottom = st.slider("Vertical range (%)", 0, 100, (25, 75), step=5)
+    box = (left, top, right, bottom)
+    try:
+        if not isinstance(source_file, Path):
+            source_file.seek(0)
+        canvas = image_canvas(read_source(source_file), size)
+        mask = region_mask(size, box)
+    except (OSError, ValueError, Image.DecompressionBombError) as error:
+        st.warning(str(error))
+        return None
+    overlay = Image.new("RGB", size, "#E3A87F")
+    preview = Image.composite(Image.blend(canvas, overlay, 0.45), canvas, mask)
+    preview.thumbnail((512, 512))
+    st.image(preview, caption="Edit region")
+    return box
+
+
 st.set_page_config(page_title="Darkroom · Local image studio", layout="wide")
 st.html("""
 <style>
@@ -136,7 +159,7 @@ st.title("Darkroom")
 st.divider()
 with st.sidebar:
     st.header("Studio settings")
-    if st.toggle("Browse saved images"):
+    if st.toggle("Browse saved images", key="library"):
         browse_outputs()
     mode = st.radio("Workflow", ["Text to image", "Refine an image"], key="mode")
     if mode == "Refine an image" and st.session_state.get("model") == TURBO_MODEL:
@@ -193,6 +216,8 @@ with editor.container(key="compose"):
                                      quality, lighting, camera, detail, use_default_negative=False)
             st.code(prompt, language=None, wrap_lines=True)
     source_file = None
+    edit_box = None
+    edit_region = False
     strength = 0.55
     if mode == "Refine an image":
         source_file = st.file_uploader("Starting image", type=["jpg", "jpeg", "png"],
@@ -205,11 +230,16 @@ with editor.container(key="compose"):
                 st.rerun()
         strength = st.slider("Change strength", 0.1, 1.0, 0.55, 0.05, key="strength",
                              help="Lower values preserve more of the original composition.")
+        if source_file is not None:
+            edit_region = st.toggle("Edit only a region", key="edit_region")
+            if edit_region:
+                edit_box = region_controls(source_file, (512, 512) if compare else (width, height))
     reference = None
     if model == PORTRAIT_MODEL and mode == "Text to image" and not second_model:
         with st.expander("Reference face (optional)"):
             reference = st.file_uploader("Choose a cropped, single-face portrait", type=["jpg", "jpeg", "png"])
-    single = st.button("Generate", type="primary", use_container_width=True)
+    single = st.button("Generate", type="primary", use_container_width=True,
+                       disabled=edit_region and edit_box is None)
 with viewer.container(key="preview"):
     st.subheader("Preview")
     preview = st.empty()
@@ -249,18 +279,19 @@ if single:
                 face.thumbnail((768, 768))
             with_face = face is not None
             refine = source is not None
+            inpaint = edit_box is not None
             with slot.lock:
                 progress = st.progress(0.0, text="Preparing render…")
                 before = None
                 if source is not None:
-                    before = source.copy()
+                    before = image_canvas(source, (width, height))
                     before.thumbnail((512, 512))
                 try:
                     batch = []
                     for run, (run_model, count, run_seed) in enumerate(runs, start=1):
-                        if not slot.matches(run_model, with_face, refine, low_vram):
+                        if not slot.matches(run_model, with_face, refine, low_vram, inpaint):
                             with st.spinner(f"Loading {run_model}…"):
-                                slot.select(run_model, with_face, refine, low_vram)
+                                slot.select(run_model, with_face, refine, low_vram, inpaint)
                         run_cfg = 0.0 if run_model == TURBO_MODEL else cfg
                         if run == 1 or second_model:
                             for label, used, limit in prompt_overflow(slot.pipe.tokenizer, prompt,
@@ -274,7 +305,8 @@ if single:
                                               text=f"Image {run}/{len(runs)} · Denoising {done}/{total}")
 
                         path, metrics = generate(slot.pipe, prompt, negative, width, height, count, run_cfg,
-                                                 run_seed, run_model, face, source, strength, show_progress)
+                                                 run_seed, run_model, face, source, strength, show_progress,
+                                                 edit_box=edit_box)
                         batch.append((path, f"{run_model} · {metrics}"))
                         st.session_state.results = batch.copy()
                         st.session_state["result_caption"] = caption
