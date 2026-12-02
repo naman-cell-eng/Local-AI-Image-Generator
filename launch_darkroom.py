@@ -30,9 +30,12 @@ def update():
 
 if __name__ == "__main__":
     try:
-        print(update(), flush=True)
-    except (OSError, subprocess.SubprocessError):
-        print("Update unavailable. Starting the installed version.", flush=True)
-    sys.exit(subprocess.call(
-        [sys.executable, "-m", "streamlit", "run", "app.py"], cwd=ROOT
-    ))
+        try:
+            print(update(), flush=True)
+        except (OSError, subprocess.SubprocessError):
+            print("Update unavailable. Starting the installed version.", flush=True)
+        sys.exit(subprocess.call(
+            [sys.executable, "-m", "streamlit", "run", "app.py"], cwd=ROOT
+        ))
+    except KeyboardInterrupt:
+        print("\nDarkroom stopped.", flush=True)

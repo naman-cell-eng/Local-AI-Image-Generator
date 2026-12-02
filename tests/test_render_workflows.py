@@ -77,7 +77,7 @@ class RenderWorkflows(unittest.TestCase):
             engine, "CHECKPOINT", checkpoint
         ), patch.object(engine, "model_snapshot", return_value=str(self.root)):
             slot = engine.ModelSlot()
-            for name in (engine.BASE_MODEL, engine.PHOTO_MODEL, *engine.HUB_MODELS):
+            for name in engine.MODELS:
                 for refine in (False, True):
                     with self.subTest(name=name, refine=refine):
                         cls = (diffusion.StableDiffusionImg2ImgPipeline if refine
@@ -90,6 +90,57 @@ class RenderWorkflows(unittest.TestCase):
                         loader.assert_called_once()
                         pipe.enable_model_cpu_offload.assert_called_once()
                         self.assertEqual(slot.refine, refine)
+
+    def test_turbo_manifest_only_requests_fp16_weights(self):
+        with patch.object(engine, "cached_hub_file", side_effect=lambda repo, file, revision:
+                          self.root / revision / file) as fetch:
+            snapshot = Path(engine.model_snapshot(engine.TURBO_MODEL))
+        self.assertEqual(snapshot.parent, self.root)
+        files = [call.args[1] for call in fetch.call_args_list]
+        self.assertEqual([file for file in files if file.endswith(".safetensors")], [
+            "text_encoder/model.fp16.safetensors",
+            "unet/diffusion_pytorch_model.fp16.safetensors",
+            "vae/diffusion_pytorch_model.fp16.safetensors",
+        ])
+        self.assertNotIn("feature_extractor/preprocessor_config.json", files)
+
+    def test_turbo_parameters_and_reuse(self):
+        pipe = Mock(return_value=SimpleNamespace(images=[Image.new("RGB", (512, 512))]))
+        path, _ = engine.generate(pipe, "street at dusk", "blur", 512, 512, 2, 8.5,
+                                  42, engine.TURBO_MODEL)
+        self.assertEqual(pipe.call_args.kwargs["guidance_scale"], 0)
+        self.assertEqual(pipe.call_args.kwargs["negative_prompt"], "")
+        with Image.open(path) as image:
+            settings = engine.saved_settings(image)
+        self.assertEqual(settings["turbo_steps"], 2)
+        self.assertEqual(settings["model"], engine.TURBO_MODEL)
+        self.assertNotIn("cfg", settings)
+        with self.assertRaises(ValueError):
+            engine.generate(pipe, "street at dusk", "", 768, 768, 2, 0, 42, engine.TURBO_MODEL)
+
+    def test_large_low_memory_render_settings(self):
+        diffusion = Mock()
+        pipe = diffusion.StableDiffusionImg2ImgPipeline.from_pretrained.return_value
+        with patch.dict(sys.modules, diffusers=diffusion):
+            slot = engine.ModelSlot()
+            self.assertIs(slot.select(engine.BASE_MODEL, refine=True, low_vram=True), pipe)
+            pipe.enable_sequential_cpu_offload.assert_called_once()
+            pipe.enable_model_cpu_offload.assert_not_called()
+            pipe.vae.enable_tiling.assert_called_once()
+            self.assertFalse(slot.matches(engine.BASE_MODEL, False, True, False))
+        pipe.return_value = SimpleNamespace(images=[Image.new("RGB", (768, 576))])
+        path, _ = engine.generate(pipe, "street at dusk", "blur", 768, 576, 30, 8.5,
+                                  42, engine.BASE_MODEL, source=Image.new("RGB", (512, 384)))
+        with Image.open(path) as image:
+            self.assertEqual((engine.saved_settings(image)["width"], image.height), (768, 576))
+        canvas = pipe.call_args.kwargs["image"]
+        self.assertEqual(canvas.size, (768, 576))
+
+    def test_prompt_budget_skips_unused_negative_prompt(self):
+        tokenizer = Mock(model_max_length=77, return_value=SimpleNamespace(input_ids=[1] * 80))
+        self.assertEqual(list(engine.prompt_overflow(tokenizer, "positive", "negative", 0)),
+                         [("Prompt", 80, 77)])
+        tokenizer.assert_called_once_with("positive", truncation=False, verbose=False)
 
     def test_failed_save_leaves_no_gallery_entry(self):
         broken = Mock()
