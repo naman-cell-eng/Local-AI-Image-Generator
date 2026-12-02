@@ -13,6 +13,8 @@ Darkroom turns a text prompt into a PNG on your own NVIDIA GPU. I built it aroun
 
 ## Run on Windows
 
+For an existing Windows clone on `main`, run `git pull --ff-only` once to get the launcher. Then double-click **Start-Darkroom.cmd** each time you want to generate images. It checks for updates, fast-forwards a clean checkout, and starts Streamlit. Local changes, a different branch or a failed fetch leave you on your installed version. Keep models and outputs in their ignored folders. The launcher uses `venv`, `.venv`, or the active Python environment.
+
 If your project environment is already active, run `python -m streamlit run app.py`. For a fresh install, use Python 3.11 and an NVIDIA driver that supports the CUDA build of PyTorch you install. The example below uses CUDA 12.8.
 
 ```powershell
