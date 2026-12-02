@@ -1,148 +1,15 @@
-import gc
 import secrets
-import threading
-import time
+from datetime import datetime
 from pathlib import Path
-from uuid import uuid4
 
 import streamlit as st
-from PIL import Image, ImageOps
-from PIL.PngImagePlugin import PngInfo
+from PIL import Image
 
+from darkroom_engine import (
+    BASE_MODEL, HUB_MODELS, PHOTO_MODEL, PORTRAIT_MODEL, ROOT, STYLES,
+    ModelSlot, compose_prompt, generate, read_source, saved_settings,
+)
 from prompt_studio.negatives import DEFAULT_NEGATIVE_PROMPT
-
-
-ROOT = Path(__file__).resolve().parent
-CHECKPOINT = ROOT / "models/checkpoints/realisticVisionV60B1_v60B1VAE.safetensors"
-BASE_MODEL = "Stable Diffusion 1.5"
-PHOTO_MODEL = "Realistic Vision V6"
-ART_MODEL = "DreamShaper 8"
-PORTRAIT_MODEL = "epiCRealism"
-HUB_MODELS = {ART_MODEL: "Lykon/dreamshaper-8", PORTRAIT_MODEL: "emilianJR/epiCRealism"}
-STYLES = {"Auto": "", "As written": "", "Anime": "anime illustration", "Photo": "natural photography"}
-
-
-def compose_prompt(idea, model, style):
-    detail = STYLES[style]
-    if style == "Auto":
-        detail = "balanced composition"
-        if model in (PHOTO_MODEL, PORTRAIT_MODEL):
-            detail = "natural lighting, realistic textures"
-    return ", ".join(filter(None, [idea.strip(), detail]))
-
-
-def model_snapshot(name):
-    from huggingface_hub import hf_hub_download
-
-    repo = HUB_MODELS[name]
-    if name == ART_MODEL:
-        revision = "63591bedbcae5cab9fbda622f523d79bcdc92ac9"
-        suffix = ".fp16.safetensors"
-    else:
-        revision = "6522cf856b8c8e14638a0aaa7bd89b1b098aed17"
-        suffix = ".safetensors"
-    files = (
-        "model_index.json", "feature_extractor/preprocessor_config.json",
-        "scheduler/scheduler_config.json", "tokenizer/merges.txt",
-        "tokenizer/special_tokens_map.json", "tokenizer/tokenizer_config.json",
-        "tokenizer/vocab.json",
-        "text_encoder/config.json", f"text_encoder/model{suffix}",
-        "unet/config.json", f"unet/diffusion_pytorch_model{suffix}",
-        "vae/config.json", f"vae/diffusion_pytorch_model{suffix}",
-    )
-    for filename in files:
-        try:
-            cached = hf_hub_download(repo, filename, revision=revision, token=False)
-        except Exception as error:
-            cause = error.__cause__ or error
-            raise RuntimeError(f"Download failed for {filename}. {type(cause).__name__}: {cause}") from error
-        if filename == "model_index.json":
-            snapshot = Path(cached).parent
-    return str(snapshot)
-
-
-def load_face_adapter(pipe):
-    from huggingface_hub import hf_hub_download
-
-    repo = "h94/IP-Adapter"
-    weight = "ip-adapter-plus-face_sd15.safetensors"
-    adapter = hf_hub_download(repo, f"models/{weight}", token=False)
-    for filename in ("config.json", "model.safetensors"):
-        hf_hub_download(repo, f"models/image_encoder/{filename}",
-                        revision=Path(adapter).parent.parent.name, token=False)
-    pipe.load_ip_adapter(str(Path(adapter).parent), subfolder="", weight_name=weight,
-                         image_encoder_folder="image_encoder", local_files_only=True)
-    pipe.set_ip_adapter_scale(0.7)
-
-
-class ModelSlot:
-    """Serialize model switches and inference across Streamlit sessions."""
-
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.with_face = False
-        self.name = None
-        self.pipe = None
-
-    def select(self, name, with_face=False):
-        import torch
-        from diffusers import DPMSolverMultistepScheduler, StableDiffusionPipeline
-
-        if self.name == name and self.with_face == with_face:
-            return self.pipe
-        if not torch.cuda.is_available():
-            raise RuntimeError("CUDA is unavailable. Launch the app from your CUDA-enabled PyTorch environment.")
-        if name == PHOTO_MODEL and not CHECKPOINT.is_file():
-            raise FileNotFoundError(f"Place the Realistic Vision checkpoint at {CHECKPOINT}")
-
-        self.pipe = None
-        self.name = None
-        gc.collect()
-        torch.cuda.empty_cache()
-        if name == BASE_MODEL:
-            try:
-                pipe = StableDiffusionPipeline.from_pretrained(
-                    "runwayml/stable-diffusion-v1-5", torch_dtype=torch.float16, local_files_only=True,
-                    safety_checker=None,
-                    requires_safety_checker=False,
-                )
-            except OSError:
-                pipe = StableDiffusionPipeline.from_pretrained(
-                    "stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16,
-                    safety_checker=None,
-                    requires_safety_checker=False,
-                )
-        elif name == PORTRAIT_MODEL:
-            pipe = StableDiffusionPipeline.from_pretrained(
-                model_snapshot(name), local_files_only=True, safety_checker=None,
-                requires_safety_checker=False, torch_dtype=torch.float16, use_safetensors=True
-            )
-        elif name == ART_MODEL:
-            pipe = StableDiffusionPipeline.from_pretrained(
-                model_snapshot(name), local_files_only=True, variant="fp16",
-                torch_dtype=torch.float16, use_safetensors=True,
-                safety_checker=None,
-                requires_safety_checker=False,
-            )
-        else:
-            pipe = StableDiffusionPipeline.from_single_file(
-                str(CHECKPOINT), torch_dtype=torch.float16, use_safetensors=True,
-                safety_checker=None,
-                requires_safety_checker=False,
-            )
-        if name != ART_MODEL:
-            pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
-        if with_face:
-            load_face_adapter(pipe)
-        gpu_bytes = torch.cuda.get_device_properties(0).total_memory
-        if name in HUB_MODELS or gpu_bytes <= 4 * 1024**3:
-            pipe.enable_model_cpu_offload()
-            self.pipe = pipe
-        else:
-            self.pipe = pipe.to("cuda")
-        self.name = name
-        self.with_face = with_face
-        return self.pipe
 
 
 @st.cache_resource
@@ -150,27 +17,45 @@ def model_slot():
     return ModelSlot()
 
 
-def generate(pipe, prompt, negative, width, height, steps, cfg, seed, model, face=None):
-    import torch
-
-    generator = torch.Generator(device="cpu").manual_seed(seed)
-    torch.cuda.synchronize()
-    torch.cuda.reset_peak_memory_stats()
-    start = time.perf_counter()
-    image = pipe(prompt, negative_prompt=negative, width=width, height=height,
-                 num_inference_steps=steps, guidance_scale=cfg, generator=generator, ip_adapter_image=face).images[0]
-    torch.cuda.synchronize()
-    seconds = time.perf_counter() - start
-    peak = torch.cuda.max_memory_allocated() / 1024**3
-    metadata = PngInfo()
-    for key, value in dict(prompt=prompt, negative_prompt=negative, model=model, seed=seed,
-                           steps=steps, cfg=cfg, seconds=seconds, peak_allocated_gib=peak).items():
-        metadata.add_text(key, str(value))
+def browse_outputs():
     folder = ROOT / "outputs"
-    folder.mkdir(exist_ok=True)
-    path = folder / f"image_{uuid4().hex}.png"
-    image.save(path, pnginfo=metadata)
-    return path, f"{steps} steps · {seconds:.1f} s · {peak:.2f} GiB peak allocated · seed {seed}"
+    timestamps = {}
+    for path in folder.glob("*.png"):
+        try:
+            timestamps[path] = path.stat().st_mtime
+        except FileNotFoundError:
+            continue
+    paths = sorted(timestamps, key=timestamps.get, reverse=True)
+    if not paths:
+        st.info("Your saved PNGs will appear here after your first generation.")
+        return
+    def label(item):
+        when = datetime.fromtimestamp(timestamps[item]).strftime("%d %b · %H:%M")
+        return f"{when} · {item.stem.removeprefix('image_')[:20]}"
+
+    path = st.selectbox("Saved PNGs · newest first", paths, format_func=label)
+    try:
+        with Image.open(path) as image:
+            if image.width * image.height > 24_000_000:
+                st.warning("Choose a PNG of 24 megapixels or smaller.")
+                return
+            settings = saved_settings(image)
+            image.thumbnail((512, 512))
+            st.image(image)
+    except (OSError, Image.DecompressionBombError) as error:
+        st.warning(f"Could not read this PNG: {error}")
+        return
+    if settings:
+        st.caption(f"{settings['model']} · {settings['steps']} steps · seed {settings['seed']}")
+        st.text(settings["idea"])
+        if st.button("Reuse generation settings"):
+            st.session_state.update(settings)
+    else:
+        st.caption("This PNG has no compatible generation settings.")
+    if st.button("Use as starting image"):
+        st.session_state["mode"] = "Refine an image"
+        st.session_state["starting_path"] = str(path)
+        st.session_state["upload_version"] = st.session_state.get("upload_version", 0) + 1
 
 
 st.set_page_config(page_title="Darkroom · Local image studio", layout="wide")
@@ -192,24 +77,37 @@ st.title("Darkroom")
 st.divider()
 with st.sidebar:
     st.header("Studio settings")
-    model = st.radio("Model", [BASE_MODEL, PHOTO_MODEL, *HUB_MODELS])
+    if st.toggle("Browse saved images"):
+        browse_outputs()
+    mode = st.radio("Workflow", ["Text to image", "Refine an image"], key="mode")
+    model = st.radio("Model", [BASE_MODEL, PHOTO_MODEL, *HUB_MODELS], key="model")
     with st.expander("Advanced settings"):
-        width = st.selectbox("Width", [256, 384, 512], index=2)
-        height = st.selectbox("Height", [256, 384, 512], index=2)
-        steps = st.slider("Inference steps", 20, 100, 30,
+        width = st.selectbox("Width", [256, 384, 512], index=2, key="width")
+        height = st.selectbox("Height", [256, 384, 512], index=2, key="height")
+        steps = st.slider("Inference steps", 20, 100, 30, key="steps",
                           help="Try 20 for a quick draft. Use the comparison below to judge extra steps.")
-        cfg = st.slider("CFG scale", 1.0, 15.0, 8.5)
-        seed_input = st.number_input("Seed (−1 for random)", -1, 2**32 - 1, -1)
-        style = st.selectbox("Prompt style", list(STYLES))
-        negative = st.text_area("Negative prompt", value=DEFAULT_NEGATIVE_PROMPT)
-        compare = st.checkbox("Compare 20, 30 and 50 steps at 512 × 512")
+        cfg = st.slider("CFG scale", 1.0, 15.0, 8.5, key="cfg")
+        seed_input = st.number_input("Seed (−1 for random)", -1, 2**32 - 1, -1, key="seed")
+        style = st.selectbox("Prompt style", list(STYLES), key="style")
+        negative = st.text_area("Negative prompt", value=DEFAULT_NEGATIVE_PROMPT, key="negative")
+        compare = st.checkbox("Compare 20, 30 and 50 steps at 512 × 512", key="compare")
 
 editor, viewer = st.columns([2, 3], gap="large")
 with editor.container(key="compose"):
-    user_prompt = st.text_area("Describe your image", height=150,
+    user_prompt = st.text_area("Describe your image", height=150, key="idea",
                                placeholder="A cyclist in the rain, Hyderabad at dusk")
+    source_file = None
+    strength = 0.55
+    if mode == "Refine an image":
+        source_file = st.file_uploader("Starting image", type=["jpg", "jpeg", "png"],
+                                       key=f"source_{st.session_state.get('upload_version', 0)}")
+        if source_file is None and st.session_state.get("starting_path"):
+            source_file = Path(st.session_state.starting_path)
+            st.caption(f"Starting from {source_file.name}")
+        strength = st.slider("Change strength", 0.1, 1.0, 0.55, 0.05, key="strength",
+                             help="Lower values preserve more of the original composition.")
     reference = None
-    if model == PORTRAIT_MODEL:
+    if model == PORTRAIT_MODEL and mode == "Text to image":
         with st.expander("Reference face (optional)"):
             reference = st.file_uploader("Choose a cropped, single-face portrait", type=["jpg", "jpeg", "png"])
     single = st.button("Generate", type="primary", use_container_width=True)
@@ -222,33 +120,47 @@ with viewer.container(key="preview"):
 if single:
     if not user_prompt.strip():
         st.warning("Enter a prompt first.")
+    elif mode == "Refine an image" and source_file is None:
+        st.warning("Choose a starting image first.")
     else:
         prompt = compose_prompt(user_prompt, model, style)
         seed = secrets.randbits(32) if seed_input == -1 else seed_input
         slot = model_slot()
         try:
+            source = read_source(source_file) if source_file is not None else None
             face = None
             if reference is not None:
                 reference.seek(0)
-                with Image.open(reference) as photo:
-                    face = ImageOps.exif_transpose(photo).convert("RGB")
-                    face.thumbnail((768, 768))
+                face = read_source(reference)
+                face.thumbnail((768, 768))
             with_face = face is not None
             with slot.lock:
-                if slot.name != model or slot.with_face != with_face:
+                if slot.name != model or slot.with_face != with_face or slot.refine != (source is not None):
                     with st.spinner(f"Loading {model}…"):
-                        slot.select(model, with_face)
+                        slot.select(model, with_face, refine=source is not None)
                 with st.spinner("Generating artwork…"):
+                    progress = st.progress(0.0, text="Preparing render…")
+
+                    def show_progress(done, total):
+                        progress.progress(min(done / total, 1.0), text=f"Denoising · {done}/{total}")
+
                     batch = []
                     for count in ([20, 30, 50] if compare else [steps]):
                         result = generate(slot.pipe, prompt, negative, 512 if compare else width,
-                                          512 if compare else height, count, cfg, seed, model, face)
+                                          512 if compare else height, count, cfg, seed, model, face,
+                                          source, strength, show_progress)
                         batch.append(result)
                         st.session_state.results = batch.copy()
+                    progress.empty()
         except Exception as error:
-            st.error(f"{model} · {type(error).__name__}: {error}")
+            if type(error).__name__ == "OutOfMemoryError":
+                st.error("The GPU ran out of memory. Try 384 × 384 under Advanced settings "
+                         "and close other apps that are using the GPU.")
+            else:
+                st.error(f"{model} · {type(error).__name__}: {error}")
 
-results = st.session_state.get("results", [])
+results = [(path, caption) for path, caption in st.session_state.get("results", [])
+           if path.is_file()]
 if len(results) == 1:
     path, caption = results[0]
     with preview.container():
