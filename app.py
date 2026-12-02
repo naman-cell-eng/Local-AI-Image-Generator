@@ -1,5 +1,6 @@
 import secrets
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 
 import streamlit as st
@@ -364,7 +365,7 @@ def show_result(path, caption):
     except OSError as error:
         st.warning(f"Could not open this result: {error}")
         return
-    st.image(data, caption=caption, use_container_width=True)
+    st.image(BytesIO(data), caption=caption, width="stretch")
     st.download_button("Save PNG", data, file_name=path.name, mime="image/png", key=path.stem)
     st.button("Use as starting image", key=f"refine_{path.stem}",
               on_click=select_starting_image, args=(path,))
