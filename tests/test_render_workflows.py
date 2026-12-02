@@ -141,6 +141,27 @@ class RenderWorkflows(unittest.TestCase):
                          [("Prompt", 80, 77)])
         tokenizer.assert_called_once_with("positive", truncation=False, verbose=False)
 
+    def test_custom_checkpoint_presets_and_reloading(self):
+        models = self.root / "models" / "checkpoints"
+        models.mkdir(parents=True)
+        path = models / "illustration.safetensors"
+        path.touch()
+        (models / engine.CHECKPOINT.name.upper()).touch()
+        name = f"{engine.LOCAL_MODEL_PREFIX}{path.name}"
+        self.assertEqual(engine.local_checkpoints(), {name: path})
+        diffusion = Mock()
+        with patch.dict(sys.modules, diffusers=diffusion), patch.object(engine, "validate_local_checkpoint") as check:
+            slot = engine.ModelSlot()
+            pipe = slot.select(name, refine=True)
+            check.assert_called_once_with(path)
+            self.assertEqual(diffusion.StableDiffusionImg2ImgPipeline.from_single_file.call_args.args, (str(path),))
+            pipe.return_value = SimpleNamespace(images=[Image.new("RGB", (384, 256))])
+            output, _ = engine.generate(pipe, "street at dusk", "", 384, 256, 30, 7.5, 42, name)
+            with Image.open(output) as image:
+                self.assertEqual(engine.saved_settings(image)["model"], name)
+                path.unlink()
+                self.assertIsNone(engine.saved_settings(image))
+
     def test_region_edit_dispatches_mask_and_preserves_surrounding_pixels(self):
         diffusion = Mock()
         slot = engine.ModelSlot()
