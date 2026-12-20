@@ -697,3 +697,27 @@ p {
     margin-left: 2px;
   }
 }
+
+.primary kbd {
+  border: 1px solid #26150d40;
+  padding: 3px 6px;
+  border-radius: 5px;
+  font:
+    500 11px 'Segoe UI',
+    sans-serif;
+}
+#timing {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: #f5e7dc;
+}
+#phase {
+  text-align: center;
+  max-width: 90%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .primary kbd {
+    display: none;
+  }
+}

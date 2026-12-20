@@ -170,8 +170,13 @@
             <label><input type="checkbox" id="low" /> Lower VRAM</label>
           </details>
           <footer>
-            <button class="primary" data-icon="spark" id="generate">
-              Generate image
+            <button
+              class="primary"
+              data-icon="spark"
+              id="generate"
+              aria-keyshortcuts="Control+Enter"
+            >
+              Generate image <kbd>Ctrl + Enter</kbd>
             </button>
           </footer>
         </form>
@@ -210,8 +215,9 @@
           ><img id="result" hidden alt="Generated image" />
           <div id="example">Prompt inspiration</div>
           <div id="loading" hidden>
-            <b id="phase"></b><progress max="1"></progress
-            ><button id="cancel">Cancel</button>
+            <b id="phase"></b
+            ><progress aria-label="Denoising progress" max="1"></progress
+            ><span id="timing"></span><button id="cancel">Cancel</button>
           </div>
         </div>
         <div class="row" id="caption">

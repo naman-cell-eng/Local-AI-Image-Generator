@@ -486,6 +486,7 @@ function running(active) {
   $('loading').hidden = !active
   $('generate').disabled = active
   $('cancel').disabled = false
+  $('cancel').textContent = 'Cancel'
   $('unload').disabled = active
 }
 async function poll() {
@@ -496,6 +497,11 @@ async function poll() {
       privateMode && !ownRender ? '' : s.error || s.warning
     $('phase').textContent = s.message
     document.querySelector('progress').value = s.progress
+    const elapsed =
+      Math.floor(s.elapsed / 60) + ':' + String(s.elapsed % 60).padStart(2, '0')
+    const stage =
+      s.progress >= 1 ? 'Finishing' : Math.floor(100 * s.progress) + '%'
+    $('timing').textContent = stage + ' · ' + elapsed + ' elapsed'
     if (s.busy) {
       if (!busy) running(true)
       setTimeout(poll, 550)
@@ -520,10 +526,22 @@ async function poll() {
   }
 }
 $('cancel').onclick = async () => {
-  await api('cancel', {})
   $('cancel').disabled = true
   $('cancel').textContent = 'Stopping…'
+  try {
+    await api('cancel', {})
+  } catch (error) {
+    $('cancel').disabled = false
+    $('cancel').textContent = 'Cancel'
+    notify(error.message)
+  }
 }
+$('controls').addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.ctrlKey && !event.isComposing) {
+    event.preventDefault()
+    if (!busy && !event.repeat) $('controls').requestSubmit($('generate'))
+  }
+})
 $('controls').onsubmit = async (event) => {
   event.preventDefault()
   if (busy) return
@@ -543,11 +561,13 @@ $('controls').onsubmit = async (event) => {
   $('warning').textContent = ''
   document.querySelector('progress').value = 0
   $('phase').textContent = 'Preparing…'
-  $('cancel').textContent = 'Cancel'
+  $('timing').textContent = '0% · 0:00 elapsed'
+  $('cancel').disabled = true
   focusCanvas()
   try {
     ownRender = true
     await api('generate', d)
+    $('cancel').disabled = false
     poll()
   } catch (error) {
     ownRender = false

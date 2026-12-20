@@ -37,3 +37,12 @@ class StudioRuntime(unittest.TestCase):
              patch.object(runtime, "check_runtime", side_effect=ImportError("torch")), \
              self.assertRaisesRegex(SystemExit, "studio_server.py"):
             runtime.ensure_runtime("studio_server.py")
+
+    def test_check_only_is_preserved_on_fallback(self):
+        with patch.object(sys, "argv", ["studio_server.py", "--check"]), \
+             patch.object(runtime, "check_runtime", side_effect=ImportError("torch")), \
+             patch.object(Path, "is_file", return_value=True), \
+             patch.object(runtime.subprocess, "run") as run, self.assertRaises(SystemExit):
+            run.return_value.returncode = 0
+            runtime.ensure_runtime("studio_server.py")
+        self.assertIn("--check", run.call_args.args[0])

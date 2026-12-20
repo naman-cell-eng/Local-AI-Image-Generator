@@ -7,6 +7,7 @@ import secrets
 import sqlite3
 import subprocess
 import threading
+import time
 import webbrowser
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,9 +19,18 @@ os.environ["TRANSFORMERS_OFFLINE"] = "1"
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
 if __name__ == "__main__":
+    import argparse
     from studio_runtime import ensure_runtime
 
+    parser = argparse.ArgumentParser(description="Start Darkroom Studio locally.")
+    parser.add_argument("--check", action="store_true", help="Check Python and CUDA, then exit.")
+    parser.add_argument("--studio-child", action="store_true", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+
     ensure_runtime(__file__)
+    if args.check:
+        print("Environment check passed. No model loaded.")
+        raise SystemExit(0)
 
 import darkroom_engine as engine
 from PIL import Image
@@ -218,7 +228,7 @@ def action(route, data):
             return True
         args = plan(data)
         stop.clear()
-        state.update(busy=True, message="Preparing…", progress=0, images=[], error="", warning="")
+        state.update(busy=True, started=time.monotonic(), message="Preparing…", progress=0, images=[], error="", warning="")
         threading.Thread(target=render, args=(data, *args), daemon=False).start()
         worker_started = True
         return True
@@ -270,7 +280,10 @@ class Handler(BaseHTTPRequestHandler):
                                        negative=DEFAULT_NEGATIVE_PROMPT,
                                        choices={k: list(v) for k, v in CHOICES.items()}))
             if self.path == "/state":
-                return self.reply(dict(state, loaded=slot.name))
+                snapshot = dict(state, loaded=slot.name)
+                started = snapshot.pop("started", None)
+                snapshot["elapsed"] = int(time.monotonic() - started) if started is not None and snapshot["busy"] else 0
+                return self.reply(snapshot)
             if self.path == "/gallery":
                 return self.reply(gallery())
             if self.path == "/gpu":
@@ -285,8 +298,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 8765), Handler) as server:
-        url = "http://127.0.0.1:8765"
+    url = "http://127.0.0.1:8765"
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
+    except OSError as error:
+        raise SystemExit(f"Could not start at {url}. Check for an existing Studio window "
+                         f"or stop the previous server with Ctrl+C.\n{error}") from None
+    with server:
         print(f"Darkroom Studio · {url} · Ctrl+C to stop", flush=True)
         webbrowser.open(url)
         try:

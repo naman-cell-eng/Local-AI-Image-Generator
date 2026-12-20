@@ -6,17 +6,19 @@ from pathlib import Path
 
 
 def check_runtime():
+    print(f"Checking PyTorch and CUDA with {sys.executable} ...", flush=True)
     import torch
 
     if not torch.cuda.is_available():
         raise RuntimeError(f"PyTorch {torch.__version__} cannot access CUDA")
+    print("CUDA available. Checking image libraries ...", flush=True)
     import PIL
     import accelerate
     import diffusers
     import safetensors
     import transformers
 
-    print(f"Python: {sys.executable}\nPyTorch: {torch.__version__} | {torch.cuda.get_device_name(0)}",
+    print(f"PyTorch: {torch.__version__} | {torch.cuda.get_device_name(0)}",
           flush=True)
 
 
@@ -39,7 +41,10 @@ def ensure_runtime(script):
             continue
         print(f"Trying {candidate}", flush=True)
         try:
-            result = subprocess.run([str(candidate), str(script), "--studio-child"])
+            command = [str(candidate), str(script)]
+            if "--check" in sys.argv:
+                command.append("--check")
+            result = subprocess.run([*command, "--studio-child"])
         except OSError as exc:
             print(exc, file=sys.stderr)
             continue

@@ -88,7 +88,10 @@ class Studio(unittest.TestCase):
         self.enterContext(patch.object(studio.engine, "generate", fake))
         self.request("/generate", self.d)
         self.assertTrue(ready.wait(2))
-        self.assertEqual(json.loads(self.request("/state"))["progress"], .25)
+        status = json.loads(self.request("/state"))
+        self.assertEqual(status["progress"], .25)
+        self.assertGreaterEqual(status["elapsed"], 0)
+        self.assertNotIn("started", status)
         with self.assertRaises(HTTPError):
             self.request("/generate", self.d)
         self.request("/cancel", {})

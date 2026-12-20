@@ -2,33 +2,28 @@
 
 Generate, refine and compare images on your Windows laptop. The offline studio runs on your computer and opens in your browser. The existing Streamlit app remains available separately.
 
-![Darkroom Studio in dark mode, with the built-in Ember Valley illustration](docs/studio.jpg)
+## Launch on Windows
 
-[Light theme screenshot](docs/light.jpg) · [Development status](DEVELOPMENT.md) · [Prompt Studio guide](prompt_studio/README.md)
-
-## Launch with Python on Windows
-
-From the repository root in PowerShell, run
-
-```powershell
-python .\studio_server.py
-```
-
-Studio checks the selected Python for PyTorch, CUDA access and required imports before opening a browser. If that check fails, it tries the project's `venv` and `.venv` interpreters. The terminal shows the Python path, PyTorch version and GPU name. No packages are installed automatically.
-
-To choose a specific interpreter directly, for a folder named `venv` run
+Open PowerShell in the project folder. With an existing `venv`, run
 
 ```powershell
 .\venv\Scripts\python.exe .\studio_server.py
 ```
 
-For a folder named `.venv` run
+This runs the project's Python directly, even when the global Python has no PyTorch. No activation or package installation is needed for a working environment. Keep PowerShell open. Once the terminal prints [http://127.0.0.1:8765](http://127.0.0.1:8765), the studio is ready. Press **Ctrl+C** to stop it.
 
-```powershell
-.\.venv\Scripts\python.exe .\studio_server.py
-```
+| Task | PowerShell command |
+| --- | --- |
+| Check Python, CUDA and libraries without starting a server | `.\venv\Scripts\python.exe .\studio_server.py --check` |
+| Start with an environment named `.venv` | `.\.venv\Scripts\python.exe .\studio_server.py` |
+| Start from an already activated environment | `python .\studio_server.py` |
+| Show command options | `python .\studio_server.py --help` |
 
-Keep the terminal open. Stop the server with Ctrl+C. Running the command again starts a new session.
+If the selected Python fails the runtime check, Studio tries the project's `venv` and `.venv` interpreters. A **Trying** line means a fallback is being tested. Look for the PyTorch version and GPU name to confirm success. The check does not load weights or generate an image.
+
+![Darkroom Studio in dark mode, with the built-in Ember Valley illustration](docs/studio.jpg)
+
+[Light theme screenshot](docs/light.jpg) · [Development status](DEVELOPMENT.md) · [Prompt Studio guide](prompt_studio/README.md)
 
 ## Privacy Mode
 
@@ -64,7 +59,7 @@ No npm, pip, database migration or model download is needed for an existing work
 1. Open [127.0.0.1:8765](http://127.0.0.1:8765) if your browser does not open. Keep the terminal running. Start with Stable Diffusion 1.5, 512 × 512 and 30 steps.
 2. Write a prompt or choose **Use prompt** on an inspiration study. The five landscapes are built-in illustrations. Generated images are saved to **Gallery**. Recent images are available when Privacy is off. A blank seed or -1 picks a random seed.
 3. Choose a creative preset and open **Prompt Studio** to check the composed text. Set exclusions under **Negative prompt**. Advanced settings include comparisons and Lower VRAM. Comparisons override canvas size and variations. SD-Turbo uses 512 × 512, 1–4 steps and zero guidance.
-4. Click **Generate image**. Cancel requests take effect between denoising steps or after model loading. Decoding and saving an image already in progress can finish. Earlier completed images stay on disk. Click the GPU reading to check memory or unload the model.
+4. Press **Ctrl+Enter** in the prompt field or use **Generate image**. The timer includes model loading. The percentage tracks denoising across the batch. **Finishing** covers the last decode and PNG save. Cancel requests take effect between denoising steps or after model loading. Decoding and saving an image already in progress can finish. Earlier completed images stay on disk. Click the GPU reading to check memory or unload the model.
 5. Search the gallery by prompt, model, seed or filename. Select an image for fullscreen, PNG download, favorites, reuse, refinement or 1.5× polish where supported. To recreate a guided edit, supply the original image, region or face again.
 6. Use Ctrl+C in the terminal to stop the server. Closing a browser tab alone leaves it running.
 
@@ -79,10 +74,10 @@ The gallery reads PNG metadata directly from `outputs/`. Favorites are stored in
 **No module named 'torch'** means the Python process could not import PyTorch. GPU telemetry uses a separate program, so the VRAM display can work even when generation fails. Stop the old server with Ctrl+C and restart using the updated command above. If the original working environment lives elsewhere, activate it first. Check the interpreter with
 
 ```powershell
-python -c "import sys, torch; print(sys.executable, torch.__version__, torch.cuda.is_available())"
+.\venv\Scripts\python.exe .\studio_server.py --check
 ```
 
-Look for the expected environment path and `True`. Check which interpreter ran the original Streamlit project before considering package changes.
+Look for the intended Python path and `Environment check passed`. Check which interpreter ran the original Streamlit project before considering package changes.
 
 - **GPU unavailable** means nvidia-smi did not return telemetry. Check your environment with `nvidia-smi` and `.\venv\Scripts\python.exe -c "import torch; print(torch.__version__, torch.cuda.is_available())"`. Substitute `.venv` if that is your environment.
 - **Missing weights or configuration**. Use the same Windows account and Hugging Face cache as before. Studio sets offline mode. The table below describes initial provisioning through the classic app. To stay offline, copy any missing files from your own existing installation.
