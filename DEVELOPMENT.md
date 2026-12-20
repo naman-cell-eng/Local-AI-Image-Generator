@@ -4,6 +4,8 @@
 
 ## Delivered
 
+- Python startup now checks Torch, CUDA and supporting imports before serving the UI. It tries existing project environments if the selected interpreter fails. Verified the missing-Torch failure locally and passed four runtime tests with simulated interpreter selection. Windows CUDA confirmation remains pending.
+
 - Privacy Mode defaults to a clean canvas and covered gallery entries. README includes direct Python commands for both Windows environment folder names.
 - Verified with Chromium and a temporary output folder. No gallery or PNG requests on private startup, no thumbnail loads before selection, draft suppression and opt-in history verified. All 19 Python tests passed again.
 

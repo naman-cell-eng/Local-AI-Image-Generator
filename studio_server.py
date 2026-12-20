@@ -17,6 +17,11 @@ os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 
+if __name__ == "__main__":
+    from studio_runtime import ensure_runtime
+
+    ensure_runtime(__file__)
+
 import darkroom_engine as engine
 from PIL import Image
 from prompt_studio import build_prompt, presets

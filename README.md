@@ -8,7 +8,15 @@ Generate, refine and compare images on your Windows laptop. The offline studio r
 
 ## Launch with Python on Windows
 
-From the repository root in PowerShell, use the Python executable in your existing environment. For a folder named `venv` run
+From the repository root in PowerShell, run
+
+```powershell
+python .\studio_server.py
+```
+
+Studio checks the selected Python for PyTorch, CUDA access and required imports before opening a browser. If that check fails, it tries the project's `venv` and `.venv` interpreters. The terminal shows the Python path, PyTorch version and GPU name. No packages are installed automatically.
+
+To choose a specific interpreter directly, for a folder named `venv` run
 
 ```powershell
 .\venv\Scripts\python.exe .\studio_server.py
@@ -18,12 +26,6 @@ For a folder named `.venv` run
 
 ```powershell
 .\.venv\Scripts\python.exe .\studio_server.py
-```
-
-With your CUDA environment already active, the short command is
-
-```powershell
-python .\studio_server.py
 ```
 
 Keep the terminal open. Stop the server with Ctrl+C. Running the command again starts a new session.
@@ -73,6 +75,14 @@ The HTML, CSS, JavaScript, SVG icons and canvas illustrations in `studio/` run l
 The gallery reads PNG metadata directly from `outputs/`. Favorites are stored in an automatically created, Git-ignored SQLite file, `.studio.sqlite3`. This browser profile stores the theme, privacy preference, generation controls and any drafts allowed by that preference in local storage. PNGs include prompt and generation data, so review metadata before sharing. Do not expose this single-user server on a network.
 
 ## Troubleshooting
+
+**No module named 'torch'** means the Python process could not import PyTorch. GPU telemetry uses a separate program, so the VRAM display can work even when generation fails. Stop the old server with Ctrl+C and restart using the updated command above. If the original working environment lives elsewhere, activate it first. Check the interpreter with
+
+```powershell
+python -c "import sys, torch; print(sys.executable, torch.__version__, torch.cuda.is_available())"
+```
+
+Look for the expected environment path and `True`. Check which interpreter ran the original Streamlit project before considering package changes.
 
 - **GPU unavailable** means nvidia-smi did not return telemetry. Check your environment with `nvidia-smi` and `.\venv\Scripts\python.exe -c "import torch; print(torch.__version__, torch.cuda.is_available())"`. Substitute `.venv` if that is your environment.
 - **Missing weights or configuration**. Use the same Windows account and Hugging Face cache as before. Studio sets offline mode. The table below describes initial provisioning through the classic app. To stay offline, copy any missing files from your own existing installation.
