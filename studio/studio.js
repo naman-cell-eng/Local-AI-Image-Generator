@@ -1,6 +1,7 @@
 'use strict'
 const $ = (id) => document.getElementById(id)
 const icons = {
+  privacy: 'M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 12L11 15L16 9',
   spark: 'M10 2Q10 11 2 12Q10 12 10 22Q11 12 19 12Q11 11 10 2ZM19 2V8M16 5H22',
   grid: 'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
   chip: 'M5 5H19V19H5ZM9 9H15V15H9ZM9 2V5M15 2V5M9 19V22M15 19V22M2 9H5M2 15H5M19 9H22M19 15H22',
@@ -35,6 +36,8 @@ const presets = {
   'Product photography':
     'commercial product photograph, seamless backdrop, studio softbox',
 }
+let privateMode = localStorage.privacy !== 'off'
+let ownRender = false
 let config,
   items = [],
   current = null,
@@ -182,7 +185,12 @@ function refresh(reset = false) {
   const [l, t, r, b] = bounds.map((id) => +$(id).value)
   $('rectangle').style.inset =
     t + '% ' + (100 - r) + '% ' + (100 - b) + '% ' + l + '%'
-  localStorage.darkroom = JSON.stringify(settings())
+  const saved = settings()
+  if (privateMode) {
+    delete saved.idea
+    delete saved.negative
+  }
+  localStorage.darkroom = JSON.stringify(saved)
 }
 function animate(el) {
   el.classList.remove('appear')
@@ -196,6 +204,10 @@ function page(gallery) {
   $('create').classList.toggle('selected', !gallery)
   animate($(gallery ? 'gallery' : 'workspace'))
   if (gallery) reload()
+  else if (privateMode) {
+    $('cards').replaceChildren()
+    $('search').value = ''
+  }
 }
 function thumb(item) {
   const img = new Image()
@@ -207,6 +219,8 @@ function thumb(item) {
   return img
 }
 function strip() {
+  if (privateMode) recent = false
+  $('switchStrip').hidden = privateMode
   $('stripTitle').textContent = recent ? 'Recent images' : 'Inspiration'
   $('switchStrip').textContent = recent ? 'Inspiration' : 'Recent images'
   $('strip').replaceChildren()
@@ -287,9 +301,15 @@ function cards() {
     const btn = document.createElement('button')
     btn.className = 'card'
     const label = document.createElement('span')
-    label.textContent =
-      (item.favorite ? '♥  ' : '') + (item.prompt || item.name)
-    btn.append(thumb(item), label)
+    const prefix = item.favorite ? '♥  ' : ''
+    if (privateMode) {
+      btn.classList.add('covered')
+      label.textContent = prefix + new Date(item.date * 1000).toLocaleString()
+      btn.append(label)
+    } else {
+      label.textContent = prefix + (item.prompt || item.name)
+      btn.append(thumb(item), label)
+    }
     btn.onclick = () => {
       recent = true
       page(false)
@@ -301,7 +321,7 @@ function cards() {
 }
 async function reload() {
   items = await api('gallery')
-  cards()
+  if (!$('gallery').hidden) cards()
   strip()
 }
 function focusCanvas() {
@@ -472,7 +492,8 @@ async function poll() {
   try {
     const s = await api('state')
     seen = s.loaded
-    $('warning').textContent = s.error || s.warning
+    $('warning').textContent =
+      privateMode && !ownRender ? '' : s.error || s.warning
     $('phase').textContent = s.message
     document.querySelector('progress').value = s.progress
     if (s.busy) {
@@ -480,6 +501,10 @@ async function poll() {
       setTimeout(poll, 550)
     } else if (busy) {
       running(false)
+      const reveal = ownRender || !privateMode
+      ownRender = false
+      if (!reveal)
+        return notify('Render ended. Check Gallery for saved images.')
       await reload()
       const last = items.find((i) => i.name === s.images.at(-1))
       if (last) {
@@ -489,6 +514,7 @@ async function poll() {
       notify(s.error || s.message)
     }
   } catch (error) {
+    ownRender = false
     running(false)
     notify(error.message)
   }
@@ -520,13 +546,50 @@ $('controls').onsubmit = async (event) => {
   $('cancel').textContent = 'Cancel'
   focusCanvas()
   try {
+    ownRender = true
     await api('generate', d)
     poll()
   } catch (error) {
+    ownRender = false
     running(false)
     notify(error.message)
   }
 }
+function privacyControl() {
+  const btn = $('privacy')
+  btn.classList.toggle('selected', privateMode)
+  btn.setAttribute('aria-pressed', String(privateMode))
+  btn.title = privateMode
+    ? 'Privacy on · Turn off to show history'
+    : 'Privacy off · Hide history'
+  btn.disabled = false
+}
+$('privacy').onclick = async () => {
+  privateMode = !privateMode
+  localStorage.privacy = privateMode ? 'on' : 'off'
+  privacyControl()
+  if (privateMode) {
+    ownRender = false
+    $('search').value = ''
+    $('idea').value = ''
+    $('negative').value = config.negative
+    $('warning').textContent = ''
+    $('face').value = $('source').value = ''
+    starting = ''
+    $('original').removeAttribute('src')
+    $('mode').selectedIndex = 0
+    $('cards').replaceChildren()
+    show(null)
+    page(false)
+    refresh()
+    notify('Privacy on · History hidden and prompt fields cleared')
+  } else {
+    refresh()
+    await reload()
+    notify('Privacy off · Gallery previews and Recent images enabled')
+  }
+}
+
 async function init() {
   config = await api('config')
   options('model', config.models)
@@ -569,10 +632,12 @@ async function init() {
     width: 512,
     height: 512,
     ...JSON.parse(localStorage.darkroom || '{}'),
+    ...(privateMode ? { idea: '', negative: config.negative } : {}),
   })
-  await reload()
-  recent = items.length > 0
-  show(items[0] || null)
+  if (!privateMode) await reload()
+  recent = !privateMode && items.length > 0
+  show(recent ? items[0] : null)
+  privacyControl()
   await poll()
   monitor()
   setInterval(() => {

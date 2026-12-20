@@ -1,10 +1,40 @@
 # Darkroom Studio · Local AI Image Generator
 
-Generate, refine and compare images on your Windows laptop. **Start-Studio.cmd** opens the offline studio in your browser. The existing Streamlit app remains available separately.
+Generate, refine and compare images on your Windows laptop. The offline studio runs on your computer and opens in your browser. The existing Streamlit app remains available separately.
 
 ![Darkroom Studio in dark mode, with the built-in Ember Valley illustration](docs/studio.jpg)
 
 [Light theme screenshot](docs/light.jpg) · [Development status](DEVELOPMENT.md) · [Prompt Studio guide](prompt_studio/README.md)
+
+## Launch with Python on Windows
+
+From the repository root in PowerShell, use the Python executable in your existing environment. For a folder named `venv` run
+
+```powershell
+.\venv\Scripts\python.exe .\studio_server.py
+```
+
+For a folder named `.venv` run
+
+```powershell
+.\.venv\Scripts\python.exe .\studio_server.py
+```
+
+With your CUDA environment already active, the short command is
+
+```powershell
+python .\studio_server.py
+```
+
+Keep the terminal open. Stop the server with Ctrl+C. Running the command again starts a new session.
+
+## Privacy Mode
+
+**Privacy is on by default** in each browser profile. Studio starts on the built-in artwork without requesting your gallery or saved PNGs. Recent images stay hidden, and prompt drafts are no longer saved or restored. Enabling Privacy clears both prompt fields, removes their stored drafts and clears the current input previews. Copy any draft you want to keep first.
+
+Open **Gallery** to search or filter your saved work. Covered cards show timestamps and favorite status. Select one to reveal only that image and its prompt. New generations you start in this tab still appear on the canvas. Refresh the page to hide them again.
+
+The shield button in the header toggles Privacy. Turning it off restores gallery thumbnails and enables prompt saving and automatic display of the latest output on startup. The browser remembers your choice. Privacy Mode controls what appears on screen. Anyone with access to this computer can still open the gallery or read PNG files and their metadata in `outputs/`. Your saved images stay intact.
 
 ## Update your existing Windows installation
 
@@ -21,15 +51,16 @@ $changes = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $changes) { throw "Review local changes before pulling." }
 git pull --ff-only origin main
 if ($LASTEXITCODE -ne 0) { throw "Pull failed. No reset or force pull needed." }
-.\Start-Studio.cmd
+$py = if (Test-Path .\venv\Scripts\python.exe) { '.\venv\Scripts\python.exe' } elseif (Test-Path .\.venv\Scripts\python.exe) { '.\.venv\Scripts\python.exe' } else { 'python' }
+& $py .\studio_server.py
 ```
 
-No npm, pip, database migration or model download is needed for an existing working installation with cached model files and configs. Next time, double-click **Start-Studio.cmd**. It looks for `venv\Scripts\python.exe`, then `.venv\Scripts\python.exe`, then Python on PATH. The studio performs no Git fetch. Use the commands above for later updates.
+No npm, pip, database migration or model download is needed for an existing working installation with cached model files and configs. Use the Python launch commands above for subsequent sessions. The studio performs no Git fetch. Use the commands above for later updates.
 
 ## Use the studio
 
 1. Open [127.0.0.1:8765](http://127.0.0.1:8765) if your browser does not open. Keep the terminal running. Start with Stable Diffusion 1.5, 512 × 512 and 30 steps.
-2. Write a prompt or choose **Use prompt** on an inspiration study. The five landscapes are built-in illustrations. Generated images appear in **Recent images** and **Gallery**. A blank seed or -1 picks a random seed.
+2. Write a prompt or choose **Use prompt** on an inspiration study. The five landscapes are built-in illustrations. Generated images are saved to **Gallery**. Recent images are available when Privacy is off. A blank seed or -1 picks a random seed.
 3. Choose a creative preset and open **Prompt Studio** to check the composed text. Set exclusions under **Negative prompt**. Advanced settings include comparisons and Lower VRAM. Comparisons override canvas size and variations. SD-Turbo uses 512 × 512, 1–4 steps and zero guidance.
 4. Click **Generate image**. Cancel requests take effect between denoising steps or after model loading. Decoding and saving an image already in progress can finish. Earlier completed images stay on disk. Click the GPU reading to check memory or unload the model.
 5. Search the gallery by prompt, model, seed or filename. Select an image for fullscreen, PNG download, favorites, reuse, refinement or 1.5× polish where supported. To recreate a guided edit, supply the original image, region or face again.
@@ -39,7 +70,7 @@ No npm, pip, database migration or model download is needed for an existing work
 
 The HTML, CSS, JavaScript, SVG icons and canvas illustrations in `studio/` run locally with no build step. Motion follows the system reduced-motion setting. Python's loopback HTTP server in `studio_server.py` serializes renders through the existing ModelSlot. It uses the same prompt builder, float16 pipelines, schedulers, CPU offload and VAE tiling as Streamlit. GPU telemetry comes from nvidia-smi every five seconds while visible.
 
-The gallery reads PNG metadata directly from `outputs/`. Favorites are stored in an automatically created, Git-ignored SQLite file, `.studio.sqlite3`. This browser profile stores the theme, prompt draft and generation controls in local storage. PNGs include prompt and generation data, so review metadata before sharing. Do not expose this single-user server on a network.
+The gallery reads PNG metadata directly from `outputs/`. Favorites are stored in an automatically created, Git-ignored SQLite file, `.studio.sqlite3`. This browser profile stores the theme, privacy preference, generation controls and any drafts allowed by that preference in local storage. PNGs include prompt and generation data, so review metadata before sharing. Do not expose this single-user server on a network.
 
 ## Troubleshooting
 
@@ -51,7 +82,7 @@ The gallery reads PNG metadata directly from `outputs/`. Favorites are stored in
 
 ## Classic Streamlit workflow and fresh setup
 
-The instructions below describe the original interface, whose launcher checks GitHub and whose model loaders may download missing assets. For normal offline use, run **Start-Studio.cmd** after setup.
+The instructions below describe the original interface, whose model loaders may download missing assets. For offline Studio use, run `python .\studio_server.py` from your activated environment after setup.
 
 ### Choose a model
 
@@ -66,8 +97,6 @@ The instructions below describe the original interface, whose launcher checks Gi
 You can add a full **Stable Diffusion 1.x** `.safetensors` checkpoint to `models/checkpoints/`. Reopen Darkroom and select the file under **Model**. Custom checkpoints work with text-to-image, refinement and region editing. Use a complete SD 1.x checkpoint containing the U-Net, text encoder and VAE. Darkroom may download model configuration files on the first use of a checkpoint.
 
 ### Fresh installation on Windows
-
-If you already have the launcher, close the running app and double-click **Start-Darkroom.cmd** after an update. For an older clone, switch to `main` and run `git pull --ff-only` once. The launcher checks for updates, fast-forwards a clean checkout, and starts Streamlit. Local changes, a different branch or a failed fetch leave you on your installed version. Keep models and outputs in their ignored folders. The launcher uses `venv`, `.venv`, or the active Python environment.
 
 If your project environment is already active, run `python -m streamlit run app.py`. For a fresh install, use Python 3.11 and an NVIDIA driver that supports the CUDA build of PyTorch you install. The example below uses CUDA 12.8.
 

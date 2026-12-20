@@ -4,6 +4,9 @@
 
 ## Delivered
 
+- Privacy Mode defaults to a clean canvas and covered gallery entries. README includes direct Python commands for both Windows environment folder names.
+- Verified with Chromium and a temporary output folder. No gallery or PNG requests on private startup, no thumbnail loads before selection, draft suppression and opt-in history verified. All 19 Python tests passed again.
+
 - Offline studio launcher and loopback server alongside classic Streamlit. No changes to package pins. Based on main at 6640dfe.
 - Responsive light and dark workspace, reduced motion, animated controls, progress, previews and completion notices.
 - Prompt Studio, five creative presets, custom checkpoints, variation and comparison workflows, refinement, region editing, polish and face guidance.

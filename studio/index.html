@@ -20,6 +20,15 @@
       </nav>
       <button id="gpu" data-icon="chip">GPU</button>
       <button
+        id="privacy"
+        data-icon="privacy"
+        aria-label="Privacy mode"
+        aria-pressed="true"
+        disabled
+      >
+        Privacy
+      </button>
+      <button
         id="theme"
         aria-label="Toggle light and dark"
         title="Switch theme"
@@ -28,7 +37,7 @@
     </header>
     <main id="workspace">
       <aside>
-        <form id="controls">
+        <form id="controls" autocomplete="off">
           <div class="row">
             <h2>Generation</h2>
             <button
@@ -219,7 +228,7 @@
         <small id="warning" role="status"></small>
         <div class="row">
           <h3 id="stripTitle">Inspiration</h3>
-          <button id="switchStrip">Recent images</button>
+          <button id="switchStrip" hidden>Recent images</button>
         </div>
         <div id="strip"></div>
       </article>
@@ -230,6 +239,7 @@
         <input
           type="search"
           id="search"
+          autocomplete="off"
           placeholder="Search prompts, models, seeds…"
           aria-label="Search gallery"
         /><button id="favorites" data-icon="heart">Favorites</button>

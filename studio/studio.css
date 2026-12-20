@@ -665,3 +665,35 @@ p {
     }
   }
 }
+.card.covered {
+  text-align: center;
+  padding: 18px 0;
+  border: 1px solid var(--border);
+}
+.card.covered::before {
+  content: 'Reveal image';
+  display: grid;
+  place-items: center;
+  margin: 0 16px;
+  height: 120px;
+  border-radius: 10px;
+  background: linear-gradient(120deg, var(--field), var(--hover), var(--field));
+}
+.card.covered:hover::before {
+  color: var(--accent);
+}
+@media (max-width: 950px) {
+  #privacy {
+    font-size: 0;
+    gap: 0;
+    padding: 8px;
+  }
+}
+@media (max-width: 360px) {
+  header button {
+    padding-inline: 5px !important;
+  }
+  nav {
+    margin-left: 2px;
+  }
+}
