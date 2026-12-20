@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Darkroom Studio</title>
+    <link rel="stylesheet" href="studio.css" />
+    <script defer src="landscape.js"></script>
+    <script defer src="studio.js"></script>
+  </head>
+  <body>
+    <header>
+      <strong
+        ><svg viewBox="0 0 36 36" aria-hidden="true" id="iris"></svg
+        >Darkroom</strong
+      >
+      <nav>
+        <button class="selected" id="create" data-icon="spark">Studio</button
+        ><button id="library" data-icon="grid">Gallery</button>
+      </nav>
+      <button id="gpu" data-icon="chip">GPU</button>
+      <button
+        id="theme"
+        aria-label="Toggle light and dark"
+        title="Switch theme"
+        data-icon="sun"
+      ></button>
+    </header>
+    <main id="workspace">
+      <aside>
+        <form id="controls">
+          <div class="row">
+            <h2>Generation</h2>
+            <button
+              type="button"
+              id="reset"
+              title="Reset settings"
+              aria-label="Reset settings"
+              data-icon="reset"
+            ></button>
+          </div>
+          <div class="pair">
+            <label
+              >Workflow<select id="mode">
+                <option>Text to image</option>
+                <option>Refine image</option>
+              </select></label
+            ><label>Model<select id="model"></select></label>
+          </div>
+          <section id="refine" hidden>
+            <label
+              >Starting image<input
+                type="file"
+                id="source"
+                accept="image/png,image/jpeg"
+            /></label>
+            <div id="crop" hidden>
+              <img id="original" alt="Starting canvas" />
+              <div id="rectangle"></div>
+            </div>
+            <label
+              >Change strength <output></output
+              ><input
+                type="range"
+                id="strength"
+                min=".1"
+                max="1"
+                step=".05"
+                value=".55"
+            /></label>
+            <label
+              ><input type="checkbox" id="region" /> Edit only a region</label
+            >
+            <div class="pair" id="bounds" hidden></div>
+          </section>
+          <label id="portrait" hidden
+            >Reference face (optional)<input
+              type="file"
+              id="face"
+              accept="image/jpeg,image/png"
+          /></label>
+          <div class="row">
+            <label for="idea">Prompt</label
+            ><button
+              type="button"
+              id="builder"
+              class="accent"
+              data-icon="sliders"
+            >
+              Prompt Studio
+            </button>
+          </div>
+          <textarea
+            id="idea"
+            rows="4"
+            placeholder="Describe the scene, light and mood…"
+          ></textarea>
+          <label>Creative preset<select id="preset"></select></label>
+          <details id="neg">
+            <summary>Negative prompt</summary>
+            <textarea
+              aria-label="Negative prompt"
+              id="negative"
+              rows="3"
+            ></textarea>
+          </details>
+          <hr />
+          <div id="standard">
+            <div class="row">
+              <label>Canvas size</label><small id="ratio"></small>
+            </div>
+            <div class="sizes">
+              <select aria-label="Width" id="width"></select
+              ><button
+                type="button"
+                id="swap"
+                aria-label="Swap dimensions"
+                data-icon="swap"
+              ></button
+              ><select id="height" aria-label="Height"></select>
+            </div>
+          </div>
+          <div class="pair">
+            <label
+              >Steps <output></output
+              ><input id="steps" type="range" min="20" max="100" value="30"
+            /></label>
+            <label id="guidance"
+              >CFG scale <output></output
+              ><input
+                type="range"
+                id="cfg"
+                min="1"
+                max="15"
+                step=".1"
+                value="8.5"
+            /></label>
+          </div>
+          <div class="pair">
+            <label
+              >Seed<input
+                id="seed"
+                type="number"
+                min="-1"
+                max="4294967295"
+                placeholder="Random"
+            /></label>
+            <label
+              >Variations<select id="variations">
+                <option>1</option>
+                <option>2</option>
+                <option>4</option>
+              </select></label
+            >
+          </div>
+          <details>
+            <summary>Advanced settings</summary>
+            <label id="comparison"
+              >Compare at 512 × 512<select id="compare"></select
+            ></label>
+            <label><input type="checkbox" id="low" /> Lower VRAM</label>
+          </details>
+          <footer>
+            <button class="primary" data-icon="spark" id="generate">
+              Generate image
+            </button>
+          </footer>
+        </form>
+      </aside>
+      <article>
+        <div class="row">
+          <button
+            id="collapse"
+            title="Toggle controls"
+            aria-label="Toggle controls"
+            data-icon="panel"
+          ></button>
+          <h2 id="title">Canvas</h2>
+          <button
+            id="star"
+            title="Favorite"
+            aria-label="Favorite"
+            data-icon="heart"
+          ></button>
+          <button
+            id="zoom"
+            title="Fullscreen"
+            aria-label="Fullscreen"
+            data-icon="zoom"
+          ></button>
+          <a
+            id="save"
+            title="Download PNG"
+            aria-label="Download PNG"
+            data-icon="save"
+            download
+          ></a>
+        </div>
+        <div id="stage">
+          <canvas id="art" width="1200" height="816"></canvas
+          ><img id="result" hidden alt="Generated image" />
+          <div id="example">Prompt inspiration</div>
+          <div id="loading" hidden>
+            <b id="phase"></b><progress max="1"></progress
+            ><button id="cancel">Cancel</button>
+          </div>
+        </div>
+        <div class="row" id="caption">
+          <div>
+            <h3 id="name"></h3>
+            <small id="meta"></small>
+          </div>
+          <button id="reuse" data-icon="reset">Use prompt</button>
+        </div>
+        <div id="actions" hidden>
+          <button id="start">Use as starting image</button
+          ><button id="polish">Polish</button>
+        </div>
+        <small id="warning" role="status"></small>
+        <div class="row">
+          <h3 id="stripTitle">Inspiration</h3>
+          <button id="switchStrip">Recent images</button>
+        </div>
+        <div id="strip"></div>
+      </article>
+    </main>
+    <section id="gallery" hidden>
+      <div class="row">
+        <h1>Gallery</h1>
+        <input
+          type="search"
+          id="search"
+          placeholder="Search prompts, models, seeds…"
+          aria-label="Search gallery"
+        /><button id="favorites" data-icon="heart">Favorites</button>
+      </div>
+      <div id="cards"></div>
+    </section>
+    <dialog id="studio">
+      <div class="row">
+        <h2>Prompt Studio</h2>
+        <button data-close>Done</button>
+      </div>
+      <div id="choices" class="pair"></div>
+      <h3>Final prompt</h3>
+      <p id="composed"></p>
+    </dialog>
+    <dialog id="monitor">
+      <div class="row">
+        <h2>GPU monitor</h2>
+        <button data-close>Close</button>
+      </div>
+      <p id="stats"></p>
+      <button id="unload">Unload model</button>
+    </dialog>
+    <dialog id="full">
+      <button data-close>Close</button>
+      <div id="large"></div>
+    </dialog>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>

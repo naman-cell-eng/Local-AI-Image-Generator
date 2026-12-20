@@ -1,4 +1,5 @@
 import gc
+import os
 import threading
 import time
 from pathlib import Path
@@ -105,6 +106,8 @@ def cached_hub_file(repo, filename, revision):
     try:
         return hf_hub_download(repo, filename, revision=revision, local_files_only=True, token=False)
     except LocalEntryNotFoundError:
+        if os.environ.get("HF_HUB_OFFLINE") == "1":
+            raise FileNotFoundError(f"Not cached locally: {repo}/{filename}")
         return hf_hub_download(repo, filename, revision=revision, token=False)
 
 
@@ -180,6 +183,7 @@ class ModelSlot:
             except OSError:
                 pipe = pipeline_class.from_pretrained(
                     "stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16,
+                    local_files_only=os.environ.get("HF_HUB_OFFLINE") == "1",
                     safety_checker=None,
                     requires_safety_checker=False,
                 )
@@ -198,6 +202,7 @@ class ModelSlot:
         else:
             pipe = pipeline_class.from_single_file(
                 str(custom or CHECKPOINT), torch_dtype=torch.float16, use_safetensors=True,
+                local_files_only=os.environ.get("HF_HUB_OFFLINE") == "1",
                 safety_checker=None,
                 requires_safety_checker=False,
             )

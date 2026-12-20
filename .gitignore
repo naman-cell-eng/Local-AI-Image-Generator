@@ -27,3 +27,4 @@ outputs/
 .env
 # AI Models
 models/
+.studio.sqlite3*
