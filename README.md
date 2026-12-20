@@ -4,7 +4,13 @@ Generate, refine and compare images on your Windows laptop. The offline studio r
 
 ## Launch on Windows
 
-Open PowerShell in the project folder. With an existing `venv`, run
+Open PowerShell in the project folder and run
+
+```powershell
+.\Start-Studio.cmd
+```
+
+The launcher checks `venv`, then `.venv`, then `python` on your PATH. You can also run the `venv` interpreter directly
 
 ```powershell
 .\venv\Scripts\python.exe .\studio_server.py
@@ -48,8 +54,7 @@ $changes = git status --porcelain
 if ($LASTEXITCODE -ne 0 -or $changes) { throw "Review local changes before pulling." }
 git pull --ff-only origin main
 if ($LASTEXITCODE -ne 0) { throw "Pull failed. No reset or force pull needed." }
-$py = if (Test-Path .\venv\Scripts\python.exe) { '.\venv\Scripts\python.exe' } elseif (Test-Path .\.venv\Scripts\python.exe) { '.\.venv\Scripts\python.exe' } else { 'python' }
-& $py .\studio_server.py
+.\Start-Studio.cmd
 ```
 
 No npm, pip, database migration or model download is needed for an existing working installation with cached model files and configs. Use the Python launch commands above for subsequent sessions. The studio performs no Git fetch. Use the commands above for later updates.
